@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-electron/
+release/
+out/
+
+# TypeScript & bundler caches
+*.tsbuildinfo
+.vite/
+.cache/
+.eslintcache
+
+# LaTeX & PrismTeX build artifacts
+*.log
+*.aux
+*.synctex.gz
+*.synctex
+*.fls
+*.fdb_latexmk
+*.toc
+*.out
+.prismtex-build/
+
+# Logs & temporary / scratch files
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+tmp/
+temp/
+*.tmp
+*.bak
+*.swp
+*.swo
+
+# Environment & secrets
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+Desktop.ini

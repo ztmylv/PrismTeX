@@ -1,0 +1,61 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type { AppSettings, CompileRequest, InstallProgress, PrismTexApi, TemplateId } from '../shared/types';
+
+const api: PrismTexApi = {
+  window: {
+    minimize: () => ipcRenderer.invoke('window:minimize'),
+    maximize: () => ipcRenderer.invoke('window:maximize'),
+    close: () => ipcRenderer.invoke('window:close'),
+    isMaximized: () => ipcRenderer.invoke('window:isMaximized'),
+    onMaximizeChange: (cb) => {
+      const listener = (_e: Electron.IpcRendererEvent, val: boolean) => cb(val);
+      ipcRenderer.on('window:maximize-change', listener);
+      return () => ipcRenderer.removeListener('window:maximize-change', listener);
+    },
+  },
+  engine: {
+    detect: (customPath?: string) => ipcRenderer.invoke('engine:detect', customPath),
+    installTectonic: () => ipcRenderer.invoke('engine:install-tectonic'),
+    onInstallProgress: (cb: (p: InstallProgress) => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, p: InstallProgress) => cb(p);
+      ipcRenderer.on('engine:install-progress', listener);
+      return () => ipcRenderer.removeListener('engine:install-progress', listener);
+    },
+  },
+  latex: {
+    compile: (req: CompileRequest) => ipcRenderer.invoke('latex:compile', req),
+    cancel: (projectRoot: string) => ipcRenderer.invoke('latex:cancel', projectRoot),
+    onCompileStatus: (cb) => {
+      const listener = (_e: Electron.IpcRendererEvent, msg: { projectRoot: string; stage: string; message: string }) =>
+        cb(msg);
+      ipcRenderer.on('latex:compile-status', listener);
+      return () => ipcRenderer.removeListener('latex:compile-status', listener);
+    },
+  },
+  synctex: {
+    forward: (projectRoot: string, filePath: string, line: number) =>
+      ipcRenderer.invoke('synctex:forward', projectRoot, filePath, line),
+    inverse: (projectRoot: string, page: number, xPt: number, yPt: number) =>
+      ipcRenderer.invoke('synctex:inverse', projectRoot, page, xPt, yPt),
+  },
+  fs: {
+    getDemoWorkspace: () => ipcRenderer.invoke('fs:get-demo'),
+    openFolder: () => ipcRenderer.invoke('fs:open-folder'),
+    openFile: () => ipcRenderer.invoke('fs:open-file'),
+    listTree: (rootPath: string) => ipcRenderer.invoke('fs:list-tree', rootPath),
+    readFile: (filePath: string) => ipcRenderer.invoke('fs:read-file', filePath),
+    writeFile: (filePath: string, content: string) => ipcRenderer.invoke('fs:write-file', filePath, content),
+    createFile: (dirPath: string, fileName: string, content?: string) =>
+      ipcRenderer.invoke('fs:create-file', dirPath, fileName, content),
+    exportPdf: (pdfPath: string, defaultName: string) => ipcRenderer.invoke('fs:export-pdf', pdfPath, defaultName),
+    applyTemplate: (templateId: TemplateId, targetDir?: string) =>
+      ipcRenderer.invoke('fs:apply-template', templateId, targetDir),
+    pickExecutable: () => ipcRenderer.invoke('fs:pick-executable'),
+  },
+  settings: {
+    load: () => ipcRenderer.invoke('settings:load'),
+    save: (settings: AppSettings) => ipcRenderer.invoke('settings:save', settings),
+  },
+};
+
+contextBridge.exposeInMainWorld('prismtex', api);
