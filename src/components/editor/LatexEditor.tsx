@@ -106,7 +106,7 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
         if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
         flashTimerRef.current = window.setTimeout(() => {
           viewRef.current?.dispatch({ effects: setSyncFlashLine.of(null) });
-        }, 1900);
+        }, 2700);
 
         const c = view.coordsAtPos(pos);
         if (!c) {

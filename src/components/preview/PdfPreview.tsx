@@ -22,6 +22,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 export interface PdfPreviewHandle {
   scrollToRects: (rects: SyncTexRect[]) => { x: number; y: number } | null;
+  flashRect: (rect: SyncTexRect) => void;
 }
 
 export interface PdfPreviewProps {
@@ -255,7 +256,7 @@ const RenderedPageCanvas = React.memo(function RenderedPageCanvas({
           {highlights.map((r, i) => (
             <div
               key={`${highlightToken}-${i}`}
-              className="synctex-highlight-rect absolute rounded-[4px] border border-sky-400/80 bg-sky-400/20"
+              className="synctex-highlight-rect absolute rounded-[5px] border-2 border-sky-500 bg-sky-400/30"
               style={{
                 left: Math.max(0, r.x * scale - 4),
                 top: Math.max(0, r.y * scale - 3),
@@ -521,41 +522,63 @@ export const PdfPreview = React.forwardRef<PdfPreviewHandle, PdfPreviewProps>(
       setScale((s) => Math.min(2.6, Math.max(0.4, Number((s + delta).toFixed(2)))));
     }, []);
 
-    useImperativeHandle(ref, () => ({
-      scrollToRects(rects: SyncTexRect[]) {
-        if (!rects || rects.length === 0 || !scrollRef.current) return null;
-        const first = rects[0];
-        setHighlights(rects);
-        setHighlightToken((t) => t + 1);
+    const triggerHighlights = useCallback((rects: SyncTexRect[]) => {
+      setHighlights(rects);
+      setHighlightToken((t) => t + 1);
 
-        if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
-        highlightTimerRef.current = window.setTimeout(() => setHighlights([]), 2400);
+      if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = window.setTimeout(() => setHighlights([]), 2900);
+    }, []);
 
-        const pageEl = scrollRef.current.querySelector<HTMLElement>(`[data-pdf-page="${first.page}"]`);
-        if (!pageEl) return null;
+    useImperativeHandle(
+      ref,
+      () => ({
+        scrollToRects(rects: SyncTexRect[]) {
+          if (!rects || rects.length === 0 || !scrollRef.current) return null;
+          const first = rects[0];
+          triggerHighlights(rects);
 
-        const targetOffsetTop = pageEl.offsetTop + first.y * scaleRef.current;
-        const targetScroll = Math.max(0, targetOffsetTop - scrollRef.current.clientHeight * 0.35);
-        scrollRef.current.scrollTo({ top: targetScroll, behavior: 'smooth' });
+          const pageEl = scrollRef.current.querySelector<HTMLElement>(`[data-pdf-page="${first.page}"]`);
+          if (!pageEl) return null;
 
-        // Predict final viewport coordinates for the SyncTeX light beam
-        const cRect = scrollRef.current.getBoundingClientRect();
-        const pRect = pageEl.getBoundingClientRect();
-        const s = scaleRef.current;
-        const x = pRect.left + (first.x + first.width * 0.5) * s;
-        const finalYInContainer = Math.min(
-          Math.max(targetOffsetTop - targetScroll + first.height * 0.5 * s, 24),
-          scrollRef.current.clientHeight - 24
-        );
-        return { x, y: cRect.top + finalYInContainer };
-      },
-    }));
+          const targetOffsetTop = pageEl.offsetTop + first.y * scaleRef.current;
+          const targetScroll = Math.max(0, targetOffsetTop - scrollRef.current.clientHeight * 0.35);
+          scrollRef.current.scrollTo({ top: targetScroll, behavior: 'smooth' });
+
+          // Predict final viewport coordinates for the SyncTeX light beam
+          const cRect = scrollRef.current.getBoundingClientRect();
+          const pRect = pageEl.getBoundingClientRect();
+          const s = scaleRef.current;
+          const x = pRect.left + (first.x + first.width * 0.5) * s;
+          const finalYInContainer = Math.min(
+            Math.max(targetOffsetTop - targetScroll + first.height * 0.5 * s, 24),
+            scrollRef.current.clientHeight - 24
+          );
+          return { x, y: cRect.top + finalYInContainer };
+        },
+        flashRect(rect: SyncTexRect) {
+          if (!rect) return;
+          triggerHighlights([rect]);
+        },
+      }),
+      [triggerHighlights]
+    );
 
     const handlePageClick = useCallback(
       (page: number, xPt: number, yPt: number, clientX: number, clientY: number) => {
+        // Trigger immediate tactile highlight pulse right on the clicked PDF element
+        triggerHighlights([
+          {
+            page,
+            x: Math.max(0, xPt - 22),
+            y: Math.max(0, yPt - 8),
+            width: 44,
+            height: 16,
+          },
+        ]);
         onInverseSync(page, xPt, yPt, { x: clientX, y: clientY });
       },
-      [onInverseSync]
+      [onInverseSync, triggerHighlights]
     );
 
     const hasRenderedPdf = Boolean(pdfDoc && pages.length > 0);

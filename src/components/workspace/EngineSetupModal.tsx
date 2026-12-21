@@ -82,7 +82,7 @@ export function EngineSetupModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1, transition: { duration: 0.18 } }}
           exit={{ opacity: 0, transition: { duration: 0.14 } }}
-          className="app-no-drag fixed inset-0 z-[90] flex items-center justify-center bg-black/38 p-4 backdrop-blur-sm"
+          className="app-no-drag modal-backdrop-scrim fixed inset-0 z-[90] flex items-center justify-center p-4"
           onClick={closeAndRestoreFocus}
         >
           <motion.div
@@ -104,14 +104,14 @@ export function EngineSetupModal({
               {/* Header */}
               <div className="mb-4 flex shrink-0 items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] text-[var(--accent)]">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--glass-border-strong)] bg-[var(--glass-bg-pill)] text-[var(--accent)]">
                     <Cpu className="h-4 w-4" />
                   </div>
                   <div>
                     <div className="text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)]">
                       编译引擎
                     </div>
-                    <div className="text-[11px] text-[var(--text-muted)]">
+                    <div className="text-[11px] font-medium text-[var(--text-secondary)]">
                       Tectonic / XeLaTeX / pdfLaTeX / LuaLaTeX / latexmk
                     </div>
                   </div>
@@ -120,7 +120,7 @@ export function EngineSetupModal({
                   type="button"
                   onClick={closeAndRestoreFocus}
                   aria-label="关闭编译引擎设置"
-                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--glass-bg-pill-hover)] hover:text-[var(--text-primary)]"
+                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--glass-bg-pill-hover)] hover:text-[var(--text-primary)]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -134,7 +134,7 @@ export function EngineSetupModal({
                       <div className="text-xs font-semibold text-[var(--text-primary)]">
                         Tectonic 内置引擎
                       </div>
-                      <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                      <div className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
                         按需自动下载宏包，原生支持 XeTeX 与 SyncTeX 双向定位
                       </div>
                     </div>
@@ -181,13 +181,13 @@ export function EngineSetupModal({
                 {/* Detected Engines */}
                 <div>
                   <div className="mb-2 flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                    <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
                       可用引擎
                     </span>
                     <button
                       type="button"
                       onClick={onRefresh}
-                      className="flex cursor-pointer items-center gap-1 text-[11px] text-[var(--accent)] transition-opacity hover:opacity-80"
+                      className="flex cursor-pointer items-center gap-1 text-[11px] font-medium text-[var(--accent)] transition-opacity hover:opacity-80"
                     >
                       <RefreshCw className="h-3 w-3" />
                       <span>重新检测</span>
@@ -200,14 +200,17 @@ export function EngineSetupModal({
                       onClick={() => onSelectEngine('auto')}
                       className={`flex w-full cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition-colors duration-150 ${
                         configuredEngine === 'auto'
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] shadow-[inset_0_0_0_1px_var(--accent-glow)]'
                           : 'border-[var(--glass-border)] bg-[var(--glass-bg-pill)] hover:border-[var(--glass-border-strong)]'
                       }`}
                     >
                       <div>
-                        <div className="font-medium text-[var(--text-primary)]">自动选择</div>
-                        <div className="text-[10.5px] text-[var(--text-muted)]">
-                          当前：{status?.activeEngine || '未检测到可用引擎'}
+                        <div className="font-semibold text-[var(--text-primary)]">自动选择</div>
+                        <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                          当前：
+                          <span className="font-mono-jb font-medium text-[var(--text-primary)]">
+                            {status?.activeEngine || '未检测到可用引擎'}
+                          </span>
                         </div>
                       </div>
                       {configuredEngine === 'auto' && (
@@ -224,18 +227,20 @@ export function EngineSetupModal({
                           onClick={() => onSelectEngine(eng.id)}
                           className={`flex w-full cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition-colors duration-150 ${
                             active
-                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] shadow-[inset_0_0_0_1px_var(--accent-glow)]'
                               : 'border-[var(--glass-border)] bg-[var(--glass-bg-pill)] hover:border-[var(--glass-border-strong)]'
                           }`}
                         >
                           <div className="min-w-0 pr-2">
-                            <div className="font-medium text-[var(--text-primary)]">
-                              {eng.name}{' '}
-                              <span className="font-mono-jb text-[10px] text-[var(--text-muted)]">
-                                {eng.version}
-                              </span>
+                            <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                              <span>{eng.name}</span>
+                              {eng.version && (
+                                <span className="font-mono-jb rounded-md border border-[var(--glass-border)] bg-[var(--glass-surface-inset)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
+                                  {eng.version}
+                                </span>
+                              )}
                             </div>
-                            <div className="font-mono-jb truncate text-[10px] text-[var(--text-muted)]">
+                            <div className="font-mono-jb mt-0.5 truncate text-[10.5px] text-[var(--text-secondary)]">
                               {eng.path}
                             </div>
                           </div>
@@ -251,19 +256,25 @@ export function EngineSetupModal({
                 {/* Custom Executable Override */}
                 <div className="rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-3">
                   <div className="mb-1.5 flex items-center justify-between text-xs">
-                    <span className="font-medium text-[var(--text-primary)]">自定义可执行文件</span>
+                    <span className="font-semibold text-[var(--text-primary)]">自定义可执行文件</span>
                     {customPath && (
                       <button
                         type="button"
                         onClick={onClearCustomPath}
-                        className="cursor-pointer text-[11px] text-[var(--danger)] transition-opacity hover:opacity-80"
+                        className="cursor-pointer text-[11px] font-medium text-[var(--danger)] transition-opacity hover:opacity-80"
                       >
                         清除
                       </button>
                     )}
                   </div>
                   <div className="flex items-center gap-2">
-                    <div className="font-mono-jb flex-1 truncate rounded-lg border border-[var(--glass-border)] bg-[var(--glass-bg-editor)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
+                    <div
+                      className={`font-mono-jb flex-1 truncate rounded-lg border border-[var(--glass-border)] bg-[var(--glass-surface-inset)] px-2.5 py-1.5 text-[11px] ${
+                        customPath
+                          ? 'font-medium text-[var(--text-primary)]'
+                          : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
                       {customPath || '未指定路径'}
                     </div>
                     <GlassButton variant="subtle" size="sm" onClick={onPickCustomPath}>
