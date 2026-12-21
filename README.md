@@ -12,12 +12,12 @@ PrismTeX is a standalone desktop LaTeX editor and real-time PDF previewer built 
 - **Pure TypeScript Bidirectional SyncTeX**: Parses `.synctex.gz` and `.synctex` directly in `electron/synctex.ts` without requiring an external `synctex` binary.
   - **Forward Sync (Code -> PDF)**: Trigger via toolbar button, `Ctrl+Shift+J`, or `Alt+Click` on any line.
   - **Inverse Sync (PDF -> Code)**: Single-click any PDF element when **Sync Mode** is enabled, or `Ctrl+Click` when Sync Mode is off (allowing normal text selection and copying).
-  - **Optical Sync Feedback**: Animates a subtle cross-pane Bezier arc (`SyncBeamOverlay`) and highlights the destination source line or PDF bounding box.
+  - **Optical Sync Feedback**: Animates a cross-pane luminous Bezier arc with traveling pulse and dual-ring endpoint ripples (`SyncBeamOverlay`), paired with enhanced source-line flash (`.cm-synctex-flash`) and PDF bounding-box highlight (`.synctex-highlight-rect`) animations.
 
 ### Liquid Glass Optical Refraction & 3-Layer Surface System
 - **Layer 1 (Ambient Canvas)**: Customizable background supporting WebGL GLSL fluid aurora (`aurora`), static multi-stop ambient gradient (`gradient`), or clean solid fill (`solid`).
 - **Layer 2 (Content Panes)**: Optically flat frosted surfaces (`.glass-content-pane`) for the editor, PDF viewport, sidebar, and diagnostics bar—ensuring zero distortion of source text or PDF pixels.
-- **Layer 3 (Floating Chrome)**: Dynamic Status Island, Display Settings popover, and Engine Setup modal render via React Portals (`document.body`) with per-size quantized SVG `<filter>` convex bevel displacement maps (`LiquidGlassFilters`), subtle rim-only chromatic dispersion, Fresnel specular edge highlights, and live optical sliders (**Opacity**, **Blur**, and **Refraction**).
+- **Layer 3 (Floating Chrome)**: Dynamic Status Island, Display Settings popover, Engine Setup modal, and Software Update modal render via React Portals (`document.body`) with adaptive light/dark backdrop scrims (`.modal-backdrop-scrim`), per-size quantized SVG `<filter>` convex bevel displacement maps (`LiquidGlassFilters`), subtle rim-only chromatic dispersion, Fresnel specular edge highlights, and live optical sliders (**Opacity**, **Blur**, and **Refraction**).
 
 ### Background & Appearance Customization
 - **Three Background Modes**: Switch live between **Dynamic Aurora**, **Static Gradient** (zero GPU loop), and **Solid Color** (with color picker and validated `#RRGGBB` input).
@@ -36,6 +36,11 @@ PrismTeX is a standalone desktop LaTeX editor and real-time PDF previewer built 
 - **Clean Build Isolation**: Stores intermediate build artifacts (`.pdf`, `.synctex.gz`, `.log`, `.aux`) in `os.tmpdir()/prismtex-builds/<hash>` to keep project directories clean.
 - **Workspace & Diagnostics**: Collapsible multi-file tree sidebar, borderless tab bar with stable hover width, 3 starter templates (`Academic Paper`, `Math & Physics Notes`, `Chinese XeLaTeX`), PDF export, and a collapsible diagnostics/log bar with click-to-jump `file:line` navigation.
 
+### Packaging & In-App Auto-Updates
+- **Windows NSIS Installer**: Packaged via `electron-builder` (`electron-builder.yml`) with custom generated app/installer icons (`build/icon.ico`, `build/icon.png`), directory selection, Desktop/Start Menu shortcuts, and `release/PrismTeX-Setup-1.0.0.exe` output (plus `latest.yml` and `.blockmap` for differential updates).
+- **In-App GitHub Releases Auto-Updater**: Powered by `electron/updater.ts` (`electron-updater`) and `UpdateModal.tsx` against `ztmylv/PrismTeX`, with live download progress, release notes preview, automatic GitHub Releases API fallback in development/unpackaged builds, and optional locally stored GitHub Personal Access Token (PAT) support for private repositories.
+- **Automated CI Releases**: Pushing a semver tag (`v*.*.*`) triggers `.github/workflows/release.yml` on `windows-latest` to type-check, build, package, and publish the Windows NSIS installer directly to GitHub Releases.
+
 ---
 
 ## Tech Stack
@@ -46,7 +51,7 @@ PrismTeX is a standalone desktop LaTeX editor and real-time PDF previewer built 
 | UI & Styling | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, `motion` (`motion/react`), `lucide-react` |
 | Code Editor | CodeMirror 6, `@fontsource/jetbrains-mono`, `@fontsource/inter`, KaTeX |
 | PDF & TeX Core | `pdfjs-dist` v5 (legacy build/worker), pure TypeScript SyncTeX parser, multi-engine compiler |
-| Build & Bundling | `esbuild` (Electron main/preload CJS bundles), Vite 6 (renderer) |
+| Build & Packaging | `esbuild` (Electron main/preload CJS bundles), Vite 6 (renderer), `electron-builder` (Windows NSIS x64), `electron-updater` |
 
 ---
 
@@ -64,6 +69,7 @@ electron/                       # Bundled to dist-electron/*.cjs via esbuild
   logParser.ts                  # Structured diagnostic parser for Tectonic & classic TeX engines
   fsManager.ts                  # Workspace management, dialogs, templates, PDF export, settings persistence
   templates.ts                  # Built-in starter templates (academic, math-notes, chinese-xelatex)
+  updater.ts                    # GitHub Releases auto-updater (electron-updater + API fallback & optional PAT)
 
 src/
   styles/
@@ -95,12 +101,21 @@ src/
       WorkspaceSidebar.tsx      # Collapsible file tree & template switcher
       DiagnosticsBar.tsx        # Collapsible error/warning list & raw compile log viewer
       EngineSetupModal.tsx      # Portal-mounted engine selector, custom path & Tectonic installer
+      UpdateModal.tsx           # Portal-mounted GitHub Releases update checker, downloader & optional PAT config
   App.tsx                       # Split-pane layout orchestrating editor, preview, sync beams & IPC
 
 scripts/
   build-electron.mjs            # Bundles electron/main.ts & preload.ts to dist-electron/*.cjs
+  generate-icon.mjs             # Generates build/icon.png & multi-size build/icon.ico
   dev.mjs                       # Builds Electron, launches Vite (127.0.0.1:5173), starts Electron
   verify-core.mjs               # End-to-end compile, SyncTeX round-trip & logParser verification
+
+build/
+  icon.png                      # Master application icon source
+  icon.ico                      # Multi-resolution Windows app & NSIS installer icon
+
+electron-builder.yml            # Windows NSIS x64 packaging & GitHub Releases publish config
+.github/workflows/release.yml   # Tag-triggered (v*.*.*) GitHub Actions Windows release pipeline
 ```
 
 ---
@@ -129,7 +144,17 @@ npm run build
 
 # Launch the built desktop application
 npm run start
+
+# Regenerate build/icon.png and build/icon.ico
+npm run build:icon
+
+# Package Windows x64 NSIS installer -> release/PrismTeX-Setup-1.0.0.exe
+npm run dist:win
 ```
+
+### Automated GitHub Releases
+
+Push a semantic version tag matching `v*.*.*` (for example `v1.0.0`) to trigger `.github/workflows/release.yml`, which builds, packages, and publishes `PrismTeX-Setup-<version>.exe`, `latest.yml`, and its `.blockmap` to GitHub Releases on `ztmylv/PrismTeX`. The in-app updater (`UpdateModal`) checks `ztmylv/PrismTeX` Releases automatically and supports an optional local GitHub PAT when accessing a private repository.
 
 ### Verification Commands
 

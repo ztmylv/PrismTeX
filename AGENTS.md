@@ -7,7 +7,7 @@
 
 **PrismTeX** is a standalone desktop LaTeX editor and real-time PDF previewer featuring an Apple macOS Tahoe / visionOS inspired **Liquid Glass** UI, customizable ambient background engine (WebGL aurora / static gradient / solid), refined spring physics animations, and zero-external-CLI **SyncTeX** bidirectional navigation.
 
-- **Stack**: Electron 36 + React 19 + TypeScript 5.8 + Vite 6 + Tailwind CSS v4
+- **Stack**: Electron 36 + React 19 + TypeScript 5.8 + Vite 6 + Tailwind CSS v4 + `electron-builder` + `electron-updater`
 - **Editor**: CodeMirror 6 + offline-bundled `@fontsource/jetbrains-mono` & `@fontsource/inter` + true leading-whitespace indent guides + Typora-style 5-mode KaTeX math preview
 - **PDF Viewer**: `pdfjs-dist` v5 (`legacy` build & worker for Electron 36 / Chromium 136 compatibility) continuous high-DPI viewer with selectable text layer and 7-state compile/PDF lifecycle
 - **Motion & UI**: `motion` (`motion/react`), `lucide-react`, quantized per-size SVG displacement Liquid Glass filters, WebGL GLSL aurora / gradient / solid background engine
@@ -29,6 +29,7 @@ electron/                       # Bundled to dist-electron/*.cjs via esbuild
   logParser.ts                  # Parses Tectonic, -file-line-error, classic TeX `!`, and box/LaTeX warnings
   fsManager.ts                  # Demo workspace, open folder/file dialogs, file tree, templates, PDF export, backward-compatible settings persistence
   templates.ts                  # Built-in starter templates (academic, math-notes, chinese-xelatex)
+  updater.ts                    # GitHub Releases auto-updater (ztmylv/PrismTeX): electron-updater + GitHub API fallback + optional PAT
 
 src/
   styles/
@@ -45,7 +46,7 @@ src/
       MagneticButton.tsx        # Backward-compatible re-export shim of GlassButton
       PrismLogo.tsx             # Minimal geometric monochrome prism SVG mark + Inter wordmark
       BorderBeam.tsx            # Restrained optical edge shimmer shown while compiling
-      SyncBeamOverlay.tsx       # Cross-pane Bezier light beam + endpoint liquid ripples for SyncTeX jumps
+      SyncBeamOverlay.tsx       # Cross-pane luminous Bezier beam, traveling pulse & dual-ring endpoint ripples for SyncTeX jumps
       DynamicStatusIsland.tsx   # Morphing centered titlebar status pill covering all 7 CompileUiPhase states + no-engine/installing
     editor/
       LatexEditor.tsx           # CodeMirror 6 wrapper with granular reactive Compartments, jumpToLine(), Ctrl+S, Ctrl+Shift+J, Alt+Click
@@ -62,12 +63,20 @@ src/
       WorkspaceSidebar.tsx      # Default-collapsed multi-file sidebar & templates
       DiagnosticsBar.tsx        # Collapsible compile error/warning & raw log bar (Ctrl+`)
       EngineSetupModal.tsx      # React Portal modal for engine selector, custom path & one-click Tectonic installer
+      UpdateModal.tsx           # React Portal modal for GitHub Releases update check, download, install & optional private-repo PAT
   App.tsx                       # Root LiquidGlassProvider, CSS var sync, compileRunIdRef race guard, split-pane layout & IPC orchestration
 
 scripts/
   build-electron.mjs            # esbuild bundler for electron/main.ts & preload.ts -> dist-electron/*.cjs
+  generate-icon.mjs             # Generates build/icon.png and multi-size Windows build/icon.ico
   dev.mjs                       # Builds Electron, starts Vite on 127.0.0.1:5173, waits, launches Electron
   verify-core.mjs               # End-to-end compile, SyncTeX round-trip & logParser verification
+
+build/
+  icon.png                      # Master app icon PNG
+  icon.ico                      # Windows app & NSIS installer icon
+electron-builder.yml            # Windows x64 NSIS packaging (release/PrismTeX-Setup-${version}.exe) & GitHub publish target
+.github/workflows/release.yml   # GitHub Actions workflow auto-releasing Windows NSIS installer on v*.*.* tags
 ```
 
 ---
@@ -87,7 +96,7 @@ scripts/
      - **ON**: single-click PDF element triggers inverse sync (`pdf -> code`).
      - **OFF**: normal PDF text selection/copying works; `Ctrl+Click` still triggers inverse sync.
    - Forward sync (`code -> pdf`): toolbar button, `Ctrl+Shift+J`, or `Alt+Click` on a code line.
-   - Every sync jump animates the cross-pane `SyncBeamOverlay` and endpoint highlights (`.cm-synctex-flash` / `.synctex-highlight-rect`).
+   - Every sync jump animates the enhanced cross-pane `SyncBeamOverlay` (Bezier light arc, traveling photon pulse, dual-ring endpoint ripples) and destination highlights (`.cm-synctex-flash` / `.synctex-highlight-rect`).
 4. **Editor Readability, Indent Guides & Seamless Math Preview**:
    - CodeMirror 6 with offline-bundled `JetBrains Mono` (ligatures toggleable) and CJK font fallback stack.
    - True leading-whitespace indent guides (`indentGuidesExtension.ts`) — never draw guides on prose or soft-wrapped lines.
@@ -97,11 +106,15 @@ scripts/
    - **Layer 1 (Background)**: `BackgroundType` (`aurora` | `gradient` | `solid`) + 8 `BackgroundPresetId` presets (`obsidian`, `graphite`, `midnight`, `ocean`, `arctic`, `ivory`, `sage`, `lavender`) + custom solid HEX, 3 aurora colors, speed, brightness, and saturation; `gradient` and `solid` run zero WebGL/RAF loops, and `aurora` throttles in `focus`/`zen` modes.
    - **Layer 2 (Content Panes)**: `.glass-content-pane` stays optically flat — **never distort code editor text or PDF canvas pixels**.
    - **Layer 3 (Floating Chrome)**: Floating pills, popovers, and modals use `<LiquidGlass refractive>` with rim-only bevel displacement and live `glassOpacity` / `glassBlur` / `glassRefraction` controls.
-   - Floating overlays (`DisplaySettingsDrawer`, `EngineSetupModal`) MUST render via `createPortal(..., document.body)` with `position: fixed`, viewport clamping, click-outside & `Escape` dismissal, and focus restoration so they never squeeze `<main>`.
+   - Floating overlays (`DisplaySettingsDrawer`, `EngineSetupModal`, `UpdateModal`) MUST render via `createPortal(..., document.body)` with `position: fixed`, adaptive light/dark `.modal-backdrop-scrim` contrast for legibility across light and dark themes, viewport clamping, click-outside & `Escape` dismissal, and focus restoration so they never squeeze `<main>`.
 6. **Lightweight Workspace Chrome & Restraint**:
    - Borderless file tabs with `layoutId` active indicator and fixed close-button width (zero hover layout shift); drift-free `GlassButton` across all toolbars.
    - No redundant editor pane status bar; diagnostics bar (``Ctrl+` ``) and file sidebar stay collapsed by default.
    - PDF preview includes **Dark Mode Smart Invert** (`.pdf-canvas-invert`).
+7. **Windows Installer Packaging & GitHub Releases Auto-Updater**:
+   - `npm run dist:win` packages a Windows x64 NSIS installer via `electron-builder.yml` using `build/icon.ico`, outputting `release/PrismTeX-Setup-1.0.0.exe`, `release/latest.yml`, and `release/PrismTeX-Setup-1.0.0.exe.blockmap`.
+   - `electron/updater.ts` + `UpdateModal.tsx` check `ztmylv/PrismTeX` GitHub Releases via `electron-updater` when packaged and fall back to the GitHub Releases API in dev/unpackaged mode, supporting optional private-repo PATs persisted in local settings (`githubToken`).
+   - `.github/workflows/release.yml` automatically builds and publishes Windows NSIS artifacts whenever a `v*.*.*` tag is pushed (or via `workflow_dispatch`).
 
 ---
 
@@ -122,6 +135,12 @@ npm run start
 
 # Core compile + SyncTeX round-trip + logParser verification
 npm run verify:core
+
+# Regenerate build/icon.png & build/icon.ico
+npm run build:icon
+
+# Package Windows x64 NSIS installer -> release/PrismTeX-Setup-1.0.0.exe
+npm run dist:win
 ```
 
 **PowerShell 5.1 note**: Do not chain commands with `&&` or `||`. Use `;` and check `$LASTEXITCODE`.
@@ -131,8 +150,9 @@ npm run verify:core
 ## 5. Known Pitfalls & Technical Constraints
 
 - **Electron Packaging & Bundling**:
-  - `electron/main.ts` and `electron/preload.ts` MUST be bundled as CommonJS `.cjs` with `external: ['electron']` (`scripts/build-electron.mjs`).
+  - `electron/main.ts` and `electron/preload.ts` MUST be bundled as CommonJS `.cjs` with `external: ['electron', 'electron-updater']` (`scripts/build-electron.mjs`) so `electron-updater` stays resolved from `dependencies` inside the ASAR package.
   - Keep `base: './'` in `vite.config.ts` so built `file://` assets resolve cleanly.
+  - Never commit `release/`, `dist/`, `dist-electron/`, `node_modules/`, or GitHub PAT secrets (`.gitignore` excludes build output and `.env*`).
 - **PDF.js Legacy Build Requirement (Electron 36 / Chromium 136)**:
   - Always import `pdfjs-dist/legacy/build/pdf.mjs` and worker `pdfjs-dist/legacy/build/pdf.worker.min.mjs?url` (and list `pdfjs-dist/legacy/build/pdf.mjs` in `vite.config.ts` `optimizeDeps.include`).
   - The modern `pdfjs-dist` v5 bundle calls ES2025 APIs (`Uint8Array.prototype.toHex()`, `Uint8Array.fromBase64()`, `Map.prototype.getOrInsertComputed()`) unsupported in Chromium 136, causing `UnknownErrorException: a.toHex is not a function` and `0 / 0` PDF state.
