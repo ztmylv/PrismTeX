@@ -82,8 +82,8 @@ function SliderRow({
   onChange: (next: number) => void;
 }) {
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between text-[11.5px]">
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-[11.5px] leading-tight">
         <span className="text-[var(--text-secondary)]">{label}</span>
         <span className="font-mono-jb tabular-nums text-[11px] text-[var(--text-primary)]">
           {valueLabel}
@@ -96,7 +96,7 @@ function SliderRow({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="h-1 w-full cursor-pointer accent-[var(--accent)]"
+        className="block h-1 w-full cursor-pointer accent-[var(--accent)]"
       />
     </div>
   );
@@ -309,8 +309,8 @@ export function DisplaySettingsDrawer({
             className="flex max-h-full flex-col overflow-hidden rounded-2xl"
           >
             {/* Header + 2-Tab Segmented Control */}
-            <div className="shrink-0 border-b border-[var(--divider)] px-3.5 pb-3 pt-3">
-              <div className="mb-2.5 flex items-center justify-between">
+            <div className="shrink-0 border-b border-[var(--divider)] px-3.5 pb-2.5 pt-2.5">
+              <div className="mb-2 flex items-center justify-between">
                 <span className="text-[13px] font-semibold tracking-tight text-[var(--text-primary)]">
                   显示设置
                 </span>
@@ -318,7 +318,7 @@ export function DisplaySettingsDrawer({
                   type="button"
                   onClick={closeAndRestoreFocus}
                   aria-label="关闭显示设置"
-                  className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--glass-bg-pill-hover)] hover:text-[var(--text-primary)]"
+                  className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--glass-bg-pill-hover)] hover:text-[var(--text-primary)]"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -337,10 +337,10 @@ export function DisplaySettingsDrawer({
                       key={tabId}
                       type="button"
                       onClick={() => setActiveTab(tabId)}
-                      className={`relative cursor-pointer rounded-[10px] py-1.5 text-xs font-medium transition-colors duration-150 ${
+                      className={`relative cursor-pointer rounded-[10px] py-1 text-xs font-medium transition-colors duration-150 ${
                         active
                           ? 'text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       {active && (
@@ -358,12 +358,12 @@ export function DisplaySettingsDrawer({
             </div>
 
             {/* Scrollable Body */}
-            <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
+            <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-2.5">
               {activeTab === 'appearance' ? (
-                <div className="space-y-4">
+                <div className="space-y-2.5">
                   {/* Theme Polarity */}
                   <div>
-                    <div className="mb-1.5 text-[11px] font-medium text-[var(--text-muted)]">主题</div>
+                    <div className="mb-1 text-[11px] font-medium text-[var(--text-secondary)]">主题</div>
                     <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-0.5">
                       {(
                         [
@@ -377,10 +377,10 @@ export function DisplaySettingsDrawer({
                             key={id}
                             type="button"
                             onClick={() => handleThemeSwitch(id)}
-                            className={`relative flex cursor-pointer items-center justify-center gap-1.5 rounded-[10px] py-1.5 text-xs font-medium transition-colors duration-150 ${
+                            className={`relative flex cursor-pointer items-center justify-center gap-1.5 rounded-[10px] py-1 text-xs font-medium transition-colors duration-150 ${
                               active
                                 ? 'text-[var(--text-primary)]'
-                                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                             }`}
                           >
                             {active && (
@@ -400,7 +400,7 @@ export function DisplaySettingsDrawer({
 
                   {/* Background Type */}
                   <div>
-                    <div className="mb-1.5 text-[11px] font-medium text-[var(--text-muted)]">背景模式</div>
+                    <div className="mb-1 text-[11px] font-medium text-[var(--text-secondary)]">背景模式</div>
                     <div className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-0.5">
                       {BG_TYPES.map((item) => {
                         const active = settings.backgroundType === item.id;
@@ -414,10 +414,10 @@ export function DisplaySettingsDrawer({
                                 quietMode: item.id !== 'aurora',
                               })
                             }
-                            className={`relative cursor-pointer rounded-[10px] py-1.5 text-[11.5px] font-medium transition-colors duration-150 ${
+                            className={`relative cursor-pointer rounded-[10px] py-1 text-[11.5px] font-medium transition-colors duration-150 ${
                               active
                                 ? 'text-[var(--text-primary)]'
-                                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                             }`}
                           >
                             {active && (
@@ -436,7 +436,7 @@ export function DisplaySettingsDrawer({
 
                   {/* Curated Presets */}
                   <div>
-                    <div className="mb-1.5 text-[11px] font-medium text-[var(--text-muted)]">背景预设</div>
+                    <div className="mb-1 text-[11px] font-medium text-[var(--text-secondary)]">背景预设</div>
                     <div className="grid grid-cols-4 gap-1.5">
                       {BACKGROUND_PRESET_ORDER.map((presetId) => {
                         const preset = BACKGROUND_PRESETS[presetId];
@@ -447,17 +447,17 @@ export function DisplaySettingsDrawer({
                             type="button"
                             onClick={() => handleSelectPreset(presetId)}
                             title={`${preset.name} · ${preset.labelZh}`}
-                            className={`group flex cursor-pointer flex-col items-center gap-1 rounded-xl border p-1.5 transition-colors duration-150 ${
+                            className={`group flex cursor-pointer flex-col items-center gap-1 rounded-xl border p-1 transition-colors duration-150 ${
                               active
                                 ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                                 : 'border-[var(--glass-border)] bg-[var(--glass-bg-pill)] hover:border-[var(--glass-border-strong)]'
                             }`}
                           >
                             <span
-                              className="h-6 w-full rounded-lg border border-black/15 shadow-inner dark:border-white/15"
+                              className="h-5 w-full rounded-md border border-black/15 shadow-inner dark:border-white/15"
                               style={{ background: preset.swatch }}
                             />
-                            <span className="w-full truncate text-center text-[10px] font-medium text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]">
+                            <span className="w-full truncate text-center text-[10px] font-medium leading-tight text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]">
                               {preset.name}
                             </span>
                           </button>
@@ -468,8 +468,8 @@ export function DisplaySettingsDrawer({
 
                   {/* Solid Color Picker */}
                   {settings.backgroundType === 'solid' && (
-                    <div className="rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-2.5">
-                      <div className="mb-2 text-[11px] font-medium text-[var(--text-secondary)]">
+                    <div className="rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-2">
+                      <div className="mb-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
                         纯色背景
                       </div>
                       <div className="flex items-center gap-2">
@@ -505,20 +505,20 @@ export function DisplaySettingsDrawer({
 
                   {/* Aurora Palette & Speed */}
                   {settings.backgroundType === 'aurora' && (
-                    <div className="space-y-3 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-2.5">
+                    <div className="space-y-2 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-2">
                       <div>
-                        <div className="mb-2 text-[11px] font-medium text-[var(--text-secondary)]">
+                        <div className="mb-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
                           极光色板
                         </div>
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-3 gap-1.5">
                           {([0, 1, 2] as const).map((idx) => {
                             const col = settings.auroraColors[idx] || '#1e3a5f';
                             return (
                               <label
                                 key={idx}
-                                className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--glass-border)] px-2 py-1 transition-colors hover:border-[var(--glass-border-strong)]"
+                                className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--glass-border)] px-1.5 py-1 transition-colors hover:border-[var(--glass-border-strong)]"
                               >
-                                <span className="relative h-4 w-4 shrink-0 overflow-hidden rounded-full border border-white/20">
+                                <span className="relative h-3.5 w-3.5 shrink-0 overflow-hidden rounded-full border border-white/20">
                                   <span
                                     className="block h-full w-full"
                                     style={{ backgroundColor: col }}
@@ -553,7 +553,7 @@ export function DisplaySettingsDrawer({
                   )}
 
                   {/* Ambient Controls */}
-                  <div className="space-y-2.5 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-2.5">
+                  <div className="space-y-2 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-2">
                     <SliderRow
                       label="背景亮度"
                       valueLabel={`${Math.round(settings.backgroundBrightness * 100)}%`}
@@ -575,8 +575,8 @@ export function DisplaySettingsDrawer({
                   </div>
 
                   {/* Liquid Glass Optical Controls */}
-                  <div className="space-y-2.5 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-2.5">
-                    <div className="text-[11px] font-medium text-[var(--text-muted)]">液态玻璃光学</div>
+                  <div className="space-y-2 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-2">
+                    <div className="text-[11px] font-medium text-[var(--text-secondary)]">液态玻璃光学</div>
                     <SliderRow
                       label="玻璃透明度"
                       valueLabel={`${Math.round(settings.glassOpacity * 100)}%`}
@@ -607,10 +607,10 @@ export function DisplaySettingsDrawer({
                   </div>
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {/* Display Mode Presets */}
                   <div>
-                    <div className="mb-1.5 text-[11px] font-medium text-[var(--text-muted)]">显示模式</div>
+                    <div className="mb-1 text-[11px] font-medium text-[var(--text-secondary)]">显示模式</div>
                     <div className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-0.5">
                       {DISPLAY_MODES.map((mode) => {
                         const active = settings.displayMode === mode.id;
@@ -619,10 +619,10 @@ export function DisplaySettingsDrawer({
                             key={mode.id}
                             type="button"
                             onClick={() => onUpdate({ displayMode: mode.id })}
-                            className={`relative cursor-pointer rounded-[10px] py-1.5 text-xs font-medium transition-colors duration-150 ${
+                            className={`relative cursor-pointer rounded-[10px] py-1 text-xs font-medium transition-colors duration-150 ${
                               active
                                 ? 'text-[var(--text-primary)]'
-                                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                             }`}
                           >
                             {active && (
@@ -641,7 +641,7 @@ export function DisplaySettingsDrawer({
 
                   {/* Editor Color Themes */}
                   <div>
-                    <div className="mb-1.5 text-[11px] font-medium text-[var(--text-muted)]">编辑器配色</div>
+                    <div className="mb-1 text-[11px] font-medium text-[var(--text-secondary)]">编辑器配色</div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {(Object.keys(EDITOR_THEME_META) as EditorThemeId[]).map((id) => {
                         const meta = EDITOR_THEME_META[id];
@@ -651,7 +651,7 @@ export function DisplaySettingsDrawer({
                             key={id}
                             type="button"
                             onClick={() => handleSelectEditorTheme(id)}
-                            className={`flex cursor-pointer items-center gap-2 rounded-xl border p-2 text-left transition-colors duration-150 ${
+                            className={`flex cursor-pointer items-center gap-2 rounded-xl border p-1.5 text-left transition-colors duration-150 ${
                               active
                                 ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                                 : 'border-[var(--glass-border)] bg-[var(--glass-bg-pill)] hover:border-[var(--glass-border-strong)]'
@@ -665,7 +665,7 @@ export function DisplaySettingsDrawer({
                               <div className="truncate text-[11.5px] font-medium text-[var(--text-primary)]">
                                 {meta.name}
                               </div>
-                              <div className="truncate text-[10px] text-[var(--text-muted)]">
+                              <div className="truncate text-[10px] text-[var(--text-secondary)]">
                                 {meta.base === 'dark' ? '深色' : '浅色'}
                               </div>
                             </div>
@@ -676,7 +676,7 @@ export function DisplaySettingsDrawer({
                   </div>
 
                   {/* Typography */}
-                  <div className="space-y-3 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-2.5">
+                  <div className="space-y-2.5 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-2.5">
                     <SliderRow
                       label="字号"
                       valueLabel={`${settings.fontSize.toFixed(1)}px`}
@@ -696,7 +696,7 @@ export function DisplaySettingsDrawer({
                       onChange={(v) => onUpdate({ lineHeight: v })}
                     />
 
-                    <div className="space-y-1.5 pt-0.5">
+                    <div className="space-y-1 pt-0.5">
                       <div className="flex items-center justify-between text-[11.5px]">
                         <span className="text-[var(--text-secondary)]">行宽</span>
                         <span className="font-mono-jb text-[11px] text-[var(--text-primary)]">
@@ -727,7 +727,7 @@ export function DisplaySettingsDrawer({
 
                   {/* Math Preview Modes */}
                   <div>
-                    <div className="mb-1.5 text-[11px] font-medium text-[var(--text-muted)]">公式预览</div>
+                    <div className="mb-1 text-[11px] font-medium text-[var(--text-secondary)]">公式预览</div>
                     <div className="grid grid-cols-3 gap-1">
                       {MATH_MODES.map((m) => {
                         const active = effectiveMathMode === m.id;
@@ -741,7 +741,7 @@ export function DisplaySettingsDrawer({
                                 katexPreview: m.id !== 'source',
                               })
                             }
-                            className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors duration-150 ${
+                            className={`cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${
                               active
                                 ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                                 : 'border-[var(--glass-border)] bg-[var(--glass-bg-pill)] text-[var(--text-secondary)] hover:border-[var(--glass-border-strong)] hover:text-[var(--text-primary)]'

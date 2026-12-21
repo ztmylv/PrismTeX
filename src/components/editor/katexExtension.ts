@@ -266,6 +266,7 @@ class KatexInlineWidget extends WidgetType {
     span.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || e.altKey) return;
       e.preventDefault();
+      e.stopPropagation();
       try {
         const pos = view.posAtDOM(span);
         const target = Math.min(pos + this.innerOffset, view.state.doc.length);
@@ -282,7 +283,11 @@ class KatexInlineWidget extends WidgetType {
     return span;
   }
 
-  ignoreEvent(): boolean {
+  ignoreEvent(event: Event): boolean {
+    if (event.type === 'mousedown') {
+      const me = event as MouseEvent;
+      return me.button === 0 && !me.altKey;
+    }
     return false;
   }
 }
@@ -317,6 +322,7 @@ class KatexDisplayWidget extends WidgetType {
         if (e.clientY > rect.bottom - 10) return;
       }
       e.preventDefault();
+      e.stopPropagation();
       try {
         const pos = view.posAtDOM(container);
         const target = Math.min(pos + this.innerOffset, view.state.doc.length);
@@ -334,6 +340,10 @@ class KatexDisplayWidget extends WidgetType {
   }
 
   ignoreEvent(event: Event): boolean {
+    if (event.type === 'mousedown') {
+      const me = event as MouseEvent;
+      return me.button === 0 && !me.altKey;
+    }
     return event.type === 'wheel' || event.type === 'scroll';
   }
 }

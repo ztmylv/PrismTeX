@@ -122,7 +122,7 @@ Let $\mathcal{H}$ be a complex Hilbert space equipped with inner product $\langl
 A bounded linear operator $T : \mathcal{H} \to \mathcal{H}$ is called \emph{self-adjoint} if $\langle Tx, y \rangle = \langle x, Ty \rangle$ for all $x, y \in \mathcal{H}$.
 \end{definition}
 
-\section{Gaussian Integral & Fourier Transform}
+\section{Gaussian Integral \& Fourier Transform}
 One of the most elegant identities in analysis is the normalized Gaussian integral:
 \begin{equation}
   \int_{-\infty}^{\infty} e^{-a x^2}\,dx = \sqrt{\frac{\pi}{a}}, \qquad \operatorname{Re}(a) > 0.
