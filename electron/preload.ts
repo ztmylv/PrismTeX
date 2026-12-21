@@ -1,5 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AppSettings, CompileRequest, InstallProgress, PrismTexApi, TemplateId } from '../shared/types';
+import type {
+  AppSettings,
+  CompileRequest,
+  InstallProgress,
+  PrismTexApi,
+  TemplateId,
+  UpdateState,
+} from '../shared/types';
 
 const api: PrismTexApi = {
   window: {
@@ -55,6 +62,19 @@ const api: PrismTexApi = {
   settings: {
     load: () => ipcRenderer.invoke('settings:load'),
     save: (settings: AppSettings) => ipcRenderer.invoke('settings:save', settings),
+  },
+  updater: {
+    getState: () => ipcRenderer.invoke('updater:get-state'),
+    checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+    downloadUpdate: () => ipcRenderer.invoke('updater:download'),
+    installUpdate: () => ipcRenderer.invoke('updater:install'),
+    openReleasePage: () => ipcRenderer.invoke('updater:open-release'),
+    setGithubToken: (token: string) => ipcRenderer.invoke('updater:set-token', token),
+    onStateChange: (cb: (state: UpdateState) => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, state: UpdateState) => cb(state);
+      ipcRenderer.on('updater:state-change', listener);
+      return () => ipcRenderer.removeListener('updater:state-change', listener);
+    },
   },
 };
 

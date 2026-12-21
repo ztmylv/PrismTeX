@@ -12,6 +12,7 @@ import {
   type InstallProgress,
   type LayoutMode,
   type TemplateId,
+  type UpdateState,
   type WorkspaceInfo,
 } from '../shared/types';
 import { BACKGROUND_PRESETS, MOTION_TOKENS } from './styles/tokens';
@@ -25,6 +26,7 @@ import { PdfPreview, type PdfPreviewHandle } from './components/preview/PdfPrevi
 import { WorkspaceSidebar } from './components/workspace/WorkspaceSidebar';
 import { DiagnosticsBar } from './components/workspace/DiagnosticsBar';
 import { EngineSetupModal } from './components/workspace/EngineSetupModal';
+import { UpdateModal } from './components/workspace/UpdateModal';
 import { TitleBar } from './components/workspace/TitleBar';
 
 export function App() {
@@ -52,6 +54,8 @@ export function App() {
   const [displayDrawerOpen, setDisplayDrawerOpen] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [engineModalOpen, setEngineModalOpen] = useState(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('split');
   const [splitRatio, setSplitRatio] = useState(0.5);
@@ -135,7 +139,7 @@ export function App() {
       if (beamTimerRef.current) window.clearTimeout(beamTimerRef.current);
       beamTimerRef.current = window.setTimeout(() => {
         setSyncBeam((cur) => (cur?.id === id ? null : cur));
-      }, 950);
+      }, 1150);
     },
     []
   );
@@ -298,6 +302,8 @@ export function App() {
         setTimeout(() => setInstallProgress(null), 2400);
       }
     });
+    const unsubUpdater = window.prismtex.updater.onStateChange(setUpdateState);
+    window.prismtex.updater.getState().then(setUpdateState).catch(() => {});
 
     (async () => {
       const [loadedSettings, maxState, demoWs] = await Promise.all([
@@ -328,6 +334,7 @@ export function App() {
       unsubMax();
       unsubCompile();
       unsubInstall();
+      unsubUpdater();
       if (autoCompileTimerRef.current) window.clearTimeout(autoCompileTimerRef.current);
       if (beamTimerRef.current) window.clearTimeout(beamTimerRef.current);
     };
@@ -378,6 +385,8 @@ export function App() {
       if (!ws) return;
       const res = await window.prismtex.synctex.inverse(ws.rootPath, page, xPt, yPt);
       if (!res) return;
+
+      previewRef.current?.flashRect?.(res.rect);
 
       if (res.file.toLowerCase() !== activeFileRef.current.toLowerCase()) {
         await openWorkspaceFile(res.file);
@@ -591,6 +600,7 @@ export function App() {
                 errorCount={errorCount}
                 warningCount={warningCount}
                 installProgress={installProgress}
+                updateState={updateState}
                 onToggleSidebar={() => setSidebarOpen((v) => !v)}
                 onSelectTab={setActiveFile}
                 onCloseTab={(tab) => {
@@ -610,6 +620,7 @@ export function App() {
                 onToggleDisplaySettings={() => setDisplayDrawerOpen((v) => !v)}
                 onToggleTheme={handleToggleTheme}
                 onOpenEngineModal={() => setEngineModalOpen(true)}
+                onOpenUpdateModal={() => setUpdateModalOpen(true)}
                 onClickDiagnostics={() => setDiagnosticsOpen((v) => !v)}
                 onMinimize={() => window.prismtex.window.minimize()}
                 onMaximize={() => window.prismtex.window.maximize().then(setIsMaximized)}
@@ -767,6 +778,33 @@ export function App() {
           }}
           onInstallTectonic={handleInstallTectonic}
           onClose={() => setEngineModalOpen(false)}
+        />
+
+        {/* Portal Software Update Modal */}
+        <UpdateModal
+          open={updateModalOpen}
+          state={updateState}
+          savedToken={settings.githubToken || ''}
+          onCheckForUpdates={() => {
+            window.prismtex?.updater.checkForUpdates();
+          }}
+          onDownloadUpdate={() => {
+            window.prismtex?.updater.downloadUpdate();
+          }}
+          onInstallUpdate={() => {
+            window.prismtex?.updater.installUpdate();
+          }}
+          onOpenReleasePage={() => {
+            window.prismtex?.updater.openReleasePage();
+          }}
+          onSaveGithubToken={async (token, recheck) => {
+            await window.prismtex?.updater.setGithubToken(token);
+            setSettings((prev) => ({ ...prev, githubToken: token }));
+            if (recheck) {
+              await window.prismtex?.updater.checkForUpdates();
+            }
+          }}
+          onClose={() => setUpdateModalOpen(false)}
         />
       </div>
     </LiquidGlassProvider>

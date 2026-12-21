@@ -1,6 +1,7 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowDownToLine,
   ArrowRightToLine,
   Columns2,
   Cpu,
@@ -23,6 +24,7 @@ import type {
   ConcreteEngineId,
   InstallProgress,
   LayoutMode,
+  UpdateState,
 } from '../../../shared/types';
 import { MOTION_TOKENS } from '../../styles/tokens';
 import { DynamicStatusIsland } from '../glass/DynamicStatusIsland';
@@ -49,6 +51,7 @@ export interface TitleBarProps {
   errorCount: number;
   warningCount: number;
   installProgress: InstallProgress | null;
+  updateState?: UpdateState | null;
   onToggleSidebar: () => void;
   onSelectTab: (filePath: string) => void;
   onCloseTab: (filePath: string) => void;
@@ -60,6 +63,7 @@ export interface TitleBarProps {
   onToggleDisplaySettings: () => void;
   onToggleTheme: () => void;
   onOpenEngineModal: () => void;
+  onOpenUpdateModal: () => void;
   onClickDiagnostics: () => void;
   onMinimize: () => void;
   onMaximize: () => void;
@@ -310,6 +314,34 @@ export function TitleBar(props: TitleBarProps) {
           className="shrink-0"
         >
           <Cpu className="h-3.5 w-3.5" />
+        </GlassButton>
+
+        {/* Check for Updates */}
+        <GlassButton
+          size="icon"
+          onClick={props.onOpenUpdateModal}
+          title={
+            props.updateState?.status === 'downloaded'
+              ? `新版本 v${props.updateState.latestVersion || ''} 已就绪，点击重启安装`
+              : props.updateState?.status === 'available'
+                ? `发现新版本 v${props.updateState.latestVersion || ''}`
+                : '检查更新'
+          }
+          aria-label="检查更新"
+          className="relative shrink-0"
+        >
+          <ArrowDownToLine className="h-3.5 w-3.5" />
+          {(props.updateState?.status === 'available' ||
+            props.updateState?.status === 'downloaded') && (
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute right-1 top-1 h-[6px] w-[6px] rounded-full ${
+                props.updateState.status === 'downloaded'
+                  ? 'bg-[var(--success)]'
+                  : 'bg-[var(--accent)]'
+              }`}
+            />
+          )}
         </GlassButton>
 
         <div className="mx-0.5 h-4 w-px shrink-0 bg-[var(--divider)]" />

@@ -22,12 +22,23 @@ import {
   pickExecutableDialog,
   saveSettings,
 } from './fsManager';
+import {
+  checkForUpdates,
+  downloadUpdate,
+  getUpdateState,
+  initUpdater,
+  installUpdate,
+  openReleasePage,
+  setUpdaterGithubToken,
+} from './updater';
 
 let mainWindow: BrowserWindow | null = null;
 
 function createWindow() {
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   const isSmokeTest = process.env.PRISMTEX_SMOKE_TEST === '1';
+  const iconCandidate = path.join(__dirname, '..', 'build', 'icon.ico');
+  const windowIcon = fs.existsSync(iconCandidate) ? iconCandidate : undefined;
 
   mainWindow = new BrowserWindow({
     width: 1460,
@@ -38,6 +49,7 @@ function createWindow() {
     show: !isSmokeTest,
     titleBarStyle: 'hidden',
     backgroundColor: '#070913',
+    ...(windowIcon ? { icon: windowIcon } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -72,6 +84,14 @@ function createWindow() {
     mainWindow.webContents.once('did-fail-load', (_e, code, desc) => {
       console.error(`PRISMTEX_SMOKE_FAIL:${code}:${desc}`);
       app.exit(1);
+    });
+  } else if (app.isPackaged) {
+    mainWindow.webContents.once('did-finish-load', () => {
+      setTimeout(() => {
+        checkForUpdates().catch(() => {
+          // Non-blocking background update check; errors are surfaced in state only
+        });
+      }, 5000);
     });
   }
 }
@@ -154,10 +174,19 @@ function registerIpc() {
   // Settings
   ipcMain.handle('settings:load', () => loadSettings());
   ipcMain.handle('settings:save', (_e, settings: AppSettings) => saveSettings(settings));
+
+  // Auto-Updater
+  ipcMain.handle('updater:get-state', () => getUpdateState());
+  ipcMain.handle('updater:check', () => checkForUpdates());
+  ipcMain.handle('updater:download', () => downloadUpdate());
+  ipcMain.handle('updater:install', () => installUpdate());
+  ipcMain.handle('updater:open-release', () => openReleasePage());
+  ipcMain.handle('updater:set-token', (_e, token: string) => setUpdaterGithubToken(token));
 }
 
 app.whenReady().then(() => {
   setUserDataDir(app.getPath('userData'));
+  initUpdater(() => mainWindow);
   registerIpc();
   createWindow();
 

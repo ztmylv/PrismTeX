@@ -145,6 +145,7 @@ export interface AppSettings {
   codeFolding: boolean;
   katexPreview: boolean;
   mathPreviewMode: MathPreviewMode;
+  githubToken?: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -178,7 +179,36 @@ export const DEFAULT_SETTINGS: AppSettings = {
   codeFolding: true,
   katexPreview: true,
   mathPreviewMode: 'live',
+  githubToken: '',
 };
+
+export type UpdaterStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'not-available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error';
+
+export interface UpdateState {
+  status: UpdaterStatus;
+  currentVersion: string;
+  latestVersion: string | null;
+  releaseName: string | null;
+  releaseNotes: string | null;
+  releaseUrl: string | null;
+  downloadUrl: string | null;
+  downloadedFilePath: string | null;
+  progressPercent: number;
+  bytesPerSecond: number;
+  transferred: number;
+  total: number;
+  isPackaged: boolean;
+  error: string | null;
+  needsAuth: boolean;
+  checkedAt: number | null;
+}
 
 export interface InstallProgress {
   stage: 'fetching' | 'downloading' | 'extracting' | 'verifying' | 'done' | 'error';
@@ -223,5 +253,19 @@ export interface PrismTexApi {
   settings: {
     load: () => Promise<AppSettings>;
     save: (settings: AppSettings) => Promise<void>;
+  };
+  updater: {
+    getState: () => Promise<UpdateState>;
+    checkForUpdates: () => Promise<UpdateState>;
+    downloadUpdate: () => Promise<{
+      started: boolean;
+      filePath?: string;
+      openedExternal?: boolean;
+      error?: string;
+    }>;
+    installUpdate: () => Promise<{ ok: boolean; error?: string }>;
+    openReleasePage: () => Promise<void>;
+    setGithubToken: (token: string) => Promise<void>;
+    onStateChange: (cb: (state: UpdateState) => void) => () => void;
   };
 }
