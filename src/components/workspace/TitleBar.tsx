@@ -12,6 +12,7 @@ import {
   Moon,
   PanelLeft,
   Play,
+  Sigma,
   SlidersHorizontal,
   Square,
   Sun,
@@ -38,6 +39,7 @@ export interface TitleBarProps {
   dirtyFiles: Set<string>;
   sidebarOpen: boolean;
   displaySettingsOpen: boolean;
+  formulaModalOpen?: boolean;
   displayBtnRef: React.RefObject<HTMLButtonElement | null>;
   isMaximized: boolean;
   layoutMode: LayoutMode;
@@ -58,6 +60,7 @@ export interface TitleBarProps {
   onLayoutChange: (mode: LayoutMode) => void;
   onToggleSyncMode: () => void;
   onForwardSync: () => void;
+  onOpenFormulaEditor: () => void;
   onToggleAutoCompile: () => void;
   onCompileNow: () => void;
   onToggleDisplaySettings: () => void;
@@ -207,6 +210,18 @@ export function TitleBar(props: TitleBarProps) {
           className="shrink-0"
         >
           <ArrowRightToLine className="h-3.5 w-3.5" />
+        </GlassButton>
+
+        {/* Visual Formula Editor Trigger */}
+        <GlassButton
+          active={props.formulaModalOpen}
+          size="icon"
+          onClick={props.onOpenFormulaEditor}
+          title="插入公式 (Ctrl+Shift+M)"
+          aria-label="插入公式"
+          className="shrink-0"
+        >
+          <Sigma className="h-3.5 w-3.5" />
         </GlassButton>
 
         {/* Compact Compile Group */}

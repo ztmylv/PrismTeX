@@ -310,6 +310,22 @@ body,
   .liquid-sheen:hover::before {
     --sheen-opacity: 1;
   }
+
+  /* Interactive formula targeted position insertion mode */
+  .cm-pick-insert-mode,
+  .cm-pick-insert-mode .cm-scroller,
+  .cm-pick-insert-mode .cm-content,
+  .cm-pick-insert-mode .cm-line,
+  .cm-pick-insert-mode .prism-math-inline,
+  .cm-pick-insert-mode .prism-math-display {
+    cursor: crosshair !important;
+  }
+
+  .cm-pick-insert-mode .cm-pick-hover-line {
+    background-color: var(--accent-soft);
+    box-shadow: inset 3px 0 0 var(--accent);
+    border-radius: 4px;
+  }
 }
 
 /* Scrollbar styling */

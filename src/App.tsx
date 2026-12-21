@@ -22,6 +22,12 @@ import { LiquidGlassProvider } from './components/glass/LiquidGlassFilters';
 import { SyncBeamOverlay, type SyncBeamEvent } from './components/glass/SyncBeamOverlay';
 import { LatexEditor, type LatexEditorHandle } from './components/editor/LatexEditor';
 import { DisplaySettingsDrawer } from './components/editor/DisplaySettingsDrawer';
+import {
+  FormulaEditorModal,
+  FormulaPickBanner,
+  type ExistingFormulaMatch,
+} from './components/editor/FormulaEditorModal';
+import type { FormulaFormat } from './components/editor/formulaCatalog';
 import { PdfPreview, type PdfPreviewHandle } from './components/preview/PdfPreview';
 import { WorkspaceSidebar } from './components/workspace/WorkspaceSidebar';
 import { DiagnosticsBar } from './components/workspace/DiagnosticsBar';
@@ -56,6 +62,18 @@ export function App() {
   const [engineModalOpen, setEngineModalOpen] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
+  const [formulaModalOpen, setFormulaModalOpen] = useState(false);
+  const [formulaDraft, setFormulaDraft] = useState<{ latex: string; format: FormulaFormat }>({
+    latex: '',
+    format: 'display',
+  });
+  const [formulaCursorPos, setFormulaCursorPos] = useState<{ line: number; col: number }>({
+    line: 1,
+    col: 1,
+  });
+  const [existingFormula, setExistingFormula] = useState<ExistingFormulaMatch | null>(null);
+  const [pickInsertMode, setPickInsertMode] = useState(false);
+  const [pickHoverPos, setPickHoverPos] = useState<{ line: number; col: number } | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('split');
   const [splitRatio, setSplitRatio] = useState(0.5);
@@ -107,17 +125,102 @@ export function App() {
     settings.backgroundSaturation,
   ]);
 
-  // Keyboard shortcut: Ctrl+` toggles diagnostics/log drawer
+  const handleOpenFormulaEditor = useCallback(() => {
+    if (formulaModalOpen) return;
+    if (pickInsertMode) {
+      setPickInsertMode(false);
+      setPickHoverPos(null);
+      setFormulaModalOpen(true);
+      return;
+    }
+    const pos = editorRef.current?.getCursorPosition() ?? { offset: 0, line: 1, col: 1 };
+    const found = editorRef.current?.getFormulaAtCursor() ?? null;
+    setFormulaCursorPos({ line: pos.line, col: pos.col });
+    setExistingFormula(found);
+    if (found) {
+      setFormulaDraft({ latex: found.latex, format: found.format });
+    } else {
+      setFormulaDraft({ latex: '', format: 'display' });
+    }
+    setFormulaModalOpen(true);
+  }, [formulaModalOpen, pickInsertMode]);
+
+  const handleInsertFormulaAtCursor = useCallback(
+    (latex: string, format: FormulaFormat) => {
+      setFormulaModalOpen(false);
+      setExistingFormula(null);
+      if (layoutMode === 'preview') {
+        setLayoutMode('split');
+        requestAnimationFrame(() => {
+          editorRef.current?.insertFormula(latex, format);
+        });
+      } else {
+        editorRef.current?.insertFormula(latex, format);
+      }
+    },
+    [layoutMode]
+  );
+
+  const handleReplaceExistingFormula = useCallback(
+    (latex: string, format: FormulaFormat, range: { from: number; to: number }) => {
+      setFormulaModalOpen(false);
+      setExistingFormula(null);
+      editorRef.current?.insertFormula(latex, format, {
+        replaceFrom: range.from,
+        replaceTo: range.to,
+      });
+    },
+    []
+  );
+
+  const handleStartPickFormulaPosition = useCallback(
+    (latex: string, format: FormulaFormat) => {
+      setFormulaDraft({ latex, format });
+      setFormulaModalOpen(false);
+      setPickHoverPos(null);
+      if (layoutMode === 'preview') {
+        setLayoutMode('split');
+      }
+      setPickInsertMode(true);
+    },
+    [layoutMode]
+  );
+
+  const handlePickFormulaInsert = useCallback(
+    (pos: { offset: number; line: number; col: number }) => {
+      editorRef.current?.insertFormula(formulaDraft.latex, formulaDraft.format, {
+        offset: pos.offset,
+      });
+      setPickInsertMode(false);
+      setPickHoverPos(null);
+      setExistingFormula(null);
+    },
+    [formulaDraft.format, formulaDraft.latex]
+  );
+
+  // Keyboard shortcuts: Ctrl+` diagnostics, Ctrl+Shift+M formula editor, Escape cancels pick mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === '`') {
         e.preventDefault();
         setDiagnosticsOpen((v) => !v);
+      } else if (
+        !e.defaultPrevented &&
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        e.key.toLowerCase() === 'm'
+      ) {
+        e.preventDefault();
+        handleOpenFormulaEditor();
+      } else if (e.key === 'Escape' && pickInsertMode) {
+        e.preventDefault();
+        setPickInsertMode(false);
+        setPickHoverPos(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [handleOpenFormulaEditor, pickInsertMode]);
 
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => {
@@ -587,6 +690,7 @@ export function App() {
                 dirtyFiles={dirtyFiles}
                 sidebarOpen={sidebarOpen}
                 displaySettingsOpen={displayDrawerOpen}
+                formulaModalOpen={formulaModalOpen || pickInsertMode}
                 displayBtnRef={displayBtnRef}
                 isMaximized={isMaximized}
                 layoutMode={layoutMode}
@@ -615,6 +719,7 @@ export function App() {
                 onLayoutChange={setLayoutMode}
                 onToggleSyncMode={() => updateSettings({ syncMode: !settings.syncMode })}
                 onForwardSync={() => handleForwardSync()}
+                onOpenFormulaEditor={handleOpenFormulaEditor}
                 onToggleAutoCompile={() => updateSettings({ autoCompile: !settings.autoCompile })}
                 onCompileNow={() => runCompile()}
                 onToggleDisplaySettings={() => setDisplayDrawerOpen((v) => !v)}
@@ -685,6 +790,10 @@ export function App() {
                       onChange={handleEditorChange}
                       onSave={() => runCompile()}
                       onForwardSync={handleForwardSync}
+                      pickInsertMode={pickInsertMode}
+                      onPickInsert={handlePickFormulaInsert}
+                      onPickHover={setPickHoverPos}
+                      onOpenFormulaEditor={handleOpenFormulaEditor}
                     />
                   </div>
                 </div>
@@ -778,6 +887,35 @@ export function App() {
           }}
           onInstallTectonic={handleInstallTectonic}
           onClose={() => setEngineModalOpen(false)}
+        />
+
+        {/* Portal Visual Formula Editor Modal & Targeted Position Pick Banner */}
+        <FormulaEditorModal
+          open={formulaModalOpen}
+          initialLatex={formulaDraft.latex}
+          initialFormat={formulaDraft.format}
+          cursorPos={formulaCursorPos}
+          existingFormula={existingFormula}
+          onInsertAtCursor={handleInsertFormulaAtCursor}
+          onReplaceExisting={handleReplaceExistingFormula}
+          onStartPickPosition={handleStartPickFormulaPosition}
+          onClose={() => setFormulaModalOpen(false)}
+        />
+
+        <FormulaPickBanner
+          visible={pickInsertMode}
+          latex={formulaDraft.latex}
+          format={formulaDraft.format}
+          hoverPos={pickHoverPos}
+          onBackToEdit={() => {
+            setPickInsertMode(false);
+            setPickHoverPos(null);
+            setFormulaModalOpen(true);
+          }}
+          onCancel={() => {
+            setPickInsertMode(false);
+            setPickHoverPos(null);
+          }}
         />
 
         {/* Portal Software Update Modal */}

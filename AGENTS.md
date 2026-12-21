@@ -8,7 +8,7 @@
 **PrismTeX** is a standalone desktop LaTeX editor and real-time PDF previewer featuring an Apple macOS Tahoe / visionOS inspired **Liquid Glass** UI, customizable ambient background engine (WebGL aurora / static gradient / solid), refined spring physics animations, and zero-external-CLI **SyncTeX** bidirectional navigation.
 
 - **Stack**: Electron 36 + React 19 + TypeScript 5.8 + Vite 6 + Tailwind CSS v4 + `electron-builder` + `electron-updater`
-- **Editor**: CodeMirror 6 + offline-bundled `@fontsource/jetbrains-mono` & `@fontsource/inter` + true leading-whitespace indent guides + Typora-style 5-mode KaTeX math preview
+- **Editor**: CodeMirror 6 + offline-bundled `@fontsource/jetbrains-mono` & `@fontsource/inter` + true leading-whitespace indent guides + Typora-style 5-mode KaTeX math preview + interactive Visual Formula Editor with targeted click-to-insert mode
 - **PDF Viewer**: `pdfjs-dist` v5 (`legacy` build & worker for Electron 36 / Chromium 136 compatibility) continuous high-DPI viewer with selectable text layer and 7-state compile/PDF lifecycle
 - **Motion & UI**: `motion` (`motion/react`), `lucide-react`, quantized per-size SVG displacement Liquid Glass filters, WebGL GLSL aurora / gradient / solid background engine
 - **OS Target**: Windows (PowerShell 5.1 shell environment — avoid `&&`/`||`, use `;` and check `$LASTEXITCODE`)
@@ -49,7 +49,9 @@ src/
       SyncBeamOverlay.tsx       # Cross-pane luminous Bezier beam, traveling pulse & dual-ring endpoint ripples for SyncTeX jumps
       DynamicStatusIsland.tsx   # Morphing centered titlebar status pill covering all 7 CompileUiPhase states + no-engine/installing
     editor/
-      LatexEditor.tsx           # CodeMirror 6 wrapper with granular reactive Compartments, jumpToLine(), Ctrl+S, Ctrl+Shift+J, Alt+Click
+      LatexEditor.tsx           # CodeMirror 6 wrapper with granular reactive Compartments, jumpToLine(), formula pick/insert API, Ctrl+S, Ctrl+Shift+J, Ctrl+Shift+M, Alt+Click
+      formulaCatalog.ts         # FormulaFormat, 6 categorized KaTeX palettes, dynamic m×n buildMatrixLatex, wrapFormulaLatex & LRU renderKatexSafe
+      FormulaEditorModal.tsx    # React Portal visual formula editor modal & FormulaPickBanner floating pick-position HUD
       indentGuidesExtension.ts  # Viewport-only ViewPlugin placing 1px guides strictly in real leading whitespace (^[ \t]+)
       latexLanguage.ts          # Structure-aware StreamLanguage syntax, foldService (\begin/\end & \section), smart autocompletion
       katexExtension.ts         # Seamless borderless 5-mode KaTeX preview ('source' | 'hover' | 'inline' | 'display' | 'live')
@@ -101,12 +103,13 @@ electron-builder.yml            # Windows x64 NSIS packaging (release/PrismTeX-S
    - CodeMirror 6 with offline-bundled `JetBrains Mono` (ligatures toggleable) and CJK font fallback stack.
    - True leading-whitespace indent guides (`indentGuidesExtension.ts`) — never draw guides on prose or soft-wrapped lines.
    - 5-mode KaTeX math preview (`MathPreviewMode`: `source`, `hover`, `inline`, `display`, `live`) with borderless inline/display rendering; clicking or moving the cursor into a formula unfolds raw LaTeX cleanly.
+   - Interactive Visual Formula Editor (`FormulaEditorModal.tsx`, `formulaCatalog.ts`, `Ctrl+Shift+M` / TitleBar `Σ` button): live KaTeX preview, 6 palettes + `1–6 × 1–6` custom matrix builder, direct/replace insertion, and targeted click-to-insert mode (`FormulaPickBanner` + `.cm-pick-insert-mode` capture-phase coordinate picking that preempts KaTeX widget `mousedown` while keeping scrollbars draggable).
    - 3 display mode presets (`standard`, `focus`, `zen`) and 4 translucent editor themes (`obsidian-glass`, `aurora-dusk`, `glacier-light`, `nordic-mist`).
 5. **3-Layer Liquid Glass & Background Customization**:
    - **Layer 1 (Background)**: `BackgroundType` (`aurora` | `gradient` | `solid`) + 8 `BackgroundPresetId` presets (`obsidian`, `graphite`, `midnight`, `ocean`, `arctic`, `ivory`, `sage`, `lavender`) + custom solid HEX, 3 aurora colors, speed, brightness, and saturation; `gradient` and `solid` run zero WebGL/RAF loops, and `aurora` throttles in `focus`/`zen` modes.
    - **Layer 2 (Content Panes)**: `.glass-content-pane` stays optically flat — **never distort code editor text or PDF canvas pixels**.
    - **Layer 3 (Floating Chrome)**: Floating pills, popovers, and modals use `<LiquidGlass refractive>` with rim-only bevel displacement and live `glassOpacity` / `glassBlur` / `glassRefraction` controls.
-   - Floating overlays (`DisplaySettingsDrawer`, `EngineSetupModal`, `UpdateModal`) MUST render via `createPortal(..., document.body)` with `position: fixed`, adaptive light/dark `.modal-backdrop-scrim` contrast for legibility across light and dark themes, viewport clamping, click-outside & `Escape` dismissal, and focus restoration so they never squeeze `<main>`.
+   - Floating overlays (`DisplaySettingsDrawer`, `FormulaEditorModal`, `FormulaPickBanner`, `EngineSetupModal`, `UpdateModal`) MUST render via `createPortal(..., document.body)` with `position: fixed`, adaptive light/dark `.modal-backdrop-scrim` contrast for legibility across light and dark themes, viewport clamping, click-outside & `Escape` dismissal, and focus restoration so they never squeeze `<main>`.
 6. **Lightweight Workspace Chrome & Restraint**:
    - Borderless file tabs with `layoutId` active indicator and fixed close-button width (zero hover layout shift); drift-free `GlassButton` across all toolbars.
    - No redundant editor pane status bar; diagnostics bar (``Ctrl+` ``) and file sidebar stay collapsed by default.

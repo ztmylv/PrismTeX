@@ -17,7 +17,7 @@ PrismTeX is a standalone desktop LaTeX editor and real-time PDF previewer built 
 ### Liquid Glass Optical Refraction & 3-Layer Surface System
 - **Layer 1 (Ambient Canvas)**: Customizable background supporting WebGL GLSL fluid aurora (`aurora`), static multi-stop ambient gradient (`gradient`), or clean solid fill (`solid`).
 - **Layer 2 (Content Panes)**: Optically flat frosted surfaces (`.glass-content-pane`) for the editor, PDF viewport, sidebar, and diagnostics bar—ensuring zero distortion of source text or PDF pixels.
-- **Layer 3 (Floating Chrome)**: Dynamic Status Island, Display Settings popover, Engine Setup modal, and Software Update modal render via React Portals (`document.body`) with adaptive light/dark backdrop scrims (`.modal-backdrop-scrim`), per-size quantized SVG `<filter>` convex bevel displacement maps (`LiquidGlassFilters`), subtle rim-only chromatic dispersion, Fresnel specular edge highlights, and live optical sliders (**Opacity**, **Blur**, and **Refraction**).
+- **Layer 3 (Floating Chrome)**: Dynamic Status Island, Display Settings popover, Visual Formula Editor modal & pick-position HUD banner, Engine Setup modal, and Software Update modal render via React Portals (`document.body`) with adaptive light/dark backdrop scrims (`.modal-backdrop-scrim`), per-size quantized SVG `<filter>` convex bevel displacement maps (`LiquidGlassFilters`), subtle rim-only chromatic dispersion, Fresnel specular edge highlights, and live optical sliders (**Opacity**, **Blur**, and **Refraction**).
 
 ### Background & Appearance Customization
 - **Three Background Modes**: Switch live between **Dynamic Aurora**, **Static Gradient** (zero GPU loop), and **Solid Color** (with color picker and validated `#RRGGBB` input).
@@ -28,6 +28,7 @@ PrismTeX is a standalone desktop LaTeX editor and real-time PDF previewer built 
 - **Typography & Display Modes**: Offline-bundled `JetBrains Mono` with toggleable programming ligatures, CJK fallback stack, customizable font size, line height, line width (`ch`), word wrap, line numbers, and code folding across `Standard`, `Focus` (paragraph and environment dimming), and `Zen` modes.
 - **True Leading-Whitespace Indent Guides**: Viewport-scoped CodeMirror `ViewPlugin` (`indentGuidesExtension.ts`) draws hairline guides strictly inside real leading spaces and tabs—never on unindented prose or soft-wrapped lines.
 - **5-Mode Seamless KaTeX Preview**: Switch between `source` (raw LaTeX), `hover`, `inline`, `display`, and `live` (inline + display + hover). Formulas render borderlessly inline with the document flow; clicking or moving the cursor into a formula immediately unfolds the raw LaTeX source, and leaving restores the rendered math.
+- **Visual Formula Editor & Targeted Click-to-Insert**: Open via the TitleBar `Σ` button or `Ctrl+Shift+M` to build formulas with a live KaTeX preview stage, 6 categorized symbol/template palettes, and an interactive `1–6 × 1–6` custom matrix generator (`pmatrix`/`bmatrix`/`vmatrix`/`Bmatrix`). Supports inline (`$...$`), display (`$$...$$`), `equation`, and `align` wrappers, in-place replacement when opened inside an existing formula, direct insertion (`Ctrl+Enter`), and **Targeted Pick-Position Mode** (`FormulaPickBanner`) where clicking any exact position in the code editor inserts properly indented LaTeX and triggers automatic PDF recompilation.
 - **LaTeX Tokenizer & Completion**: Structure-aware `StreamLanguage` highlighting covering commands, section headings, environment keywords/names, math delimiters/bodies, optional arguments, comments, citations, and cross-references, paired with environment/section folding and autocompletion.
 
 ### Multi-Engine Compilation & Lightweight Workspace
@@ -87,7 +88,9 @@ src/
       SyncBeamOverlay.tsx       # Cross-pane Bezier arc & endpoint ripples for SyncTeX jumps
       DynamicStatusIsland.tsx   # Centered morphing status pill covering all 7 compile/PDF phases
     editor/
-      LatexEditor.tsx           # CodeMirror 6 wrapper with granular reactive Compartments & SyncTeX jump API
+      LatexEditor.tsx           # CodeMirror 6 wrapper with granular reactive Compartments, SyncTeX jump & pick-insert API
+      formulaCatalog.ts         # Formula categories, dynamic m×n matrix builder, format wrappers & cached KaTeX renderer
+      FormulaEditorModal.tsx    # Portal-mounted visual formula editor modal & FormulaPickBanner pick-position HUD
       indentGuidesExtension.ts  # Viewport-only leading-whitespace indent guide ViewPlugin
       latexLanguage.ts          # Structure-aware LaTeX StreamLanguage tokenizer, folding & autocompletion
       katexExtension.ts         # Seamless 5-mode KaTeX inline/display/hover preview extension
@@ -175,9 +178,11 @@ npm run verify:core
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl+S` | Save current file and trigger immediate compilation |
+| `Ctrl+Shift+M` | Open the Visual Formula Editor (pre-fills & offers replacement if cursor is inside a formula) |
+| `Ctrl+Enter` (in Formula Modal) | Commit formula directly at cursor or replace active formula |
 | `Ctrl+Shift+J` | Forward SyncTeX jump from current cursor line to PDF |
 | `Alt+Click` (in Editor) | Forward SyncTeX jump for the clicked source line |
 | `Click` (in PDF, Sync Mode ON) | Inverse SyncTeX jump from PDF element to source line |
 | `Ctrl+Click` (in PDF, Sync Mode OFF) | Inverse SyncTeX jump without leaving text selection mode |
 | ``Ctrl+` `` | Toggle the bottom Diagnostics & Compile Log bar |
-| `Escape` | Close open floating popovers or modals and restore focus |
+| `Escape` | Close open floating popovers/modals or cancel formula pick-position mode and restore focus |

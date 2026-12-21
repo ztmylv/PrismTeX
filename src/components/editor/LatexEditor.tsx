@@ -1,12 +1,14 @@
 import React, { useEffect, useImperativeHandle, useRef } from 'react';
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, StateEffect, StateField } from '@codemirror/state';
 import {
+  Decoration,
   EditorView,
   drawSelection,
   highlightActiveLine,
   highlightActiveLineGutter,
   keymap,
   lineNumbers as cmLineNumbers,
+  type DecorationSet,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import {
@@ -24,10 +26,116 @@ import { katexPreviewExtension } from './katexExtension';
 import { focusModeExtension } from './focusModeExtension';
 import { indentGuidesExtension } from './indentGuidesExtension';
 import { getEditorTheme, setSyncFlashLine, syncFlashField } from './editorThemes';
+import { wrapFormulaLatex, type FormulaFormat } from './formulaCatalog';
+
+const setPickHoverLine = StateEffect.define<number | null>();
+
+const pickHoverField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    let next = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (e.is(setPickHoverLine)) {
+        if (e.value === null) {
+          next = Decoration.none;
+        } else {
+          const safeLine = Math.min(Math.max(1, e.value), tr.state.doc.lines);
+          const line = tr.state.doc.line(safeLine);
+          next = Decoration.set([
+            Decoration.line({ class: 'cm-pick-hover-line' }).range(line.from),
+          ]);
+        }
+      }
+    }
+    return next;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+const FORMULA_DETECT_RE = new RegExp(
+  [
+    `(?<verbatim>\\\\begin\\{(?<venv>verbatim|lstlisting|minted)\\*?\\}[\\s\\S]*?\\\\end\\{\\k<venv>\\*?\\})`,
+    `(?<verb>\\\\verb\\*?(?<vdelim>[^a-zA-Z\\s])[^\\n]*?\\k<vdelim>)`,
+    `(?<comment>(?<!\\\\)(?:\\\\\\\\)*%[^\\n]*)`,
+    `\\$\\$(?<ddollar>[\\s\\S]+?)\\$\\$`,
+    `\\\\\\[(?<dbracket>[\\s\\S]+?)\\\\\\]`,
+    `\\\\begin\\{(?<env>equation\\*?|align\\*?|displaymath)\\}(?<envbody>[\\s\\S]+?)\\\\end\\{\\k<env>\\}`,
+    `\\\\\\((?<iparen>[^\\n]+?)\\\\\\)`,
+    `(?<!\\\\|\\$)\\$(?!\\$)(?<idollar>(?:\\\\\\$|[^$\\n])+?)(?<!\\\\)\\$(?!\\$)`,
+  ].join('|'),
+  'g'
+);
+
+function dedentFormulaBody(raw: string): string {
+  const lines = raw.replace(/^\r?\n/, '').replace(/\r?\n[ \t]*$/, '').split(/\r?\n/);
+  const nonEmpty = lines.filter((l) => l.trim().length > 0);
+  if (nonEmpty.length === 0) return '';
+  const minIndent = nonEmpty.reduce((min, l) => {
+    const m = l.match(/^[ \t]*/);
+    return Math.min(min, m ? m[0].length : 0);
+  }, Infinity);
+  if (!Number.isFinite(minIndent) || minIndent === 0) {
+    return lines.join('\n').trim();
+  }
+  return lines
+    .map((l) => (l.length >= minIndent ? l.slice(minIndent) : l.trimStart()))
+    .join('\n')
+    .trim();
+}
+
+function detectFormulaAtOffset(
+  text: string,
+  offset: number
+): { from: number; to: number; latex: string; format: FormulaFormat } | null {
+  if (text.length > 200_000) return null;
+  FORMULA_DETECT_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = FORMULA_DETECT_RE.exec(text)) !== null) {
+    const g = m.groups;
+    if (!g || g.verbatim !== undefined || g.verb !== undefined || g.comment !== undefined) {
+      continue;
+    }
+    const from = m.index;
+    const to = m.index + m[0].length;
+    if (offset < from || offset > to) {
+      if (from > offset) break;
+      continue;
+    }
+
+    if (g.ddollar !== undefined) {
+      return { from, to, latex: dedentFormulaBody(g.ddollar), format: 'display' };
+    }
+    if (g.dbracket !== undefined) {
+      return { from, to, latex: dedentFormulaBody(g.dbracket), format: 'display' };
+    }
+    if (g.env !== undefined && g.envbody !== undefined) {
+      const format: FormulaFormat = g.env.startsWith('align')
+        ? 'align'
+        : g.env.startsWith('equation')
+          ? 'equation'
+          : 'display';
+      return { from, to, latex: dedentFormulaBody(g.envbody), format };
+    }
+    if (g.iparen !== undefined) {
+      return { from, to, latex: g.iparen.trim(), format: 'inline' };
+    }
+    if (g.idollar !== undefined) {
+      return { from, to, latex: g.idollar.trim(), format: 'inline' };
+    }
+  }
+  return null;
+}
 
 export interface LatexEditorHandle {
   jumpToLine: (line: number, column?: number) => { x: number; y: number } | null;
   getCursorLineAndCoords: () => { line: number; coords: { x: number; y: number } | null };
+  getCursorPosition: () => { offset: number; line: number; col: number };
+  getFormulaAtCursor: () => { from: number; to: number; latex: string; format: FormulaFormat } | null;
+  insertFormula: (
+    rawLatex: string,
+    format: FormulaFormat,
+    target?: { offset: number } | { replaceFrom: number; replaceTo: number }
+  ) => { line: number } | null;
   focus: () => void;
 }
 
@@ -39,6 +147,10 @@ interface LatexEditorProps {
   onChange: (val: string) => void;
   onSave: () => void;
   onForwardSync: (line: number, coords: { x: number; y: number } | null) => void;
+  pickInsertMode?: boolean;
+  onPickInsert?: (pos: { offset: number; line: number; col: number }) => void;
+  onPickHover?: (pos: { line: number; col: number } | null) => void;
+  onOpenFormulaEditor?: () => void;
 }
 
 function resolveMathPreviewMode(settings: AppSettings): MathPreviewMode {
@@ -46,19 +158,43 @@ function resolveMathPreviewMode(settings: AppSettings): MathPreviewMode {
 }
 
 export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>(
-  ({ value, filePath, settings, diagnostics, onChange, onSave, onForwardSync }, ref) => {
+  (
+    {
+      value,
+      filePath,
+      settings,
+      diagnostics,
+      onChange,
+      onSave,
+      onForwardSync,
+      pickInsertMode = false,
+      onPickInsert,
+      onPickHover,
+      onOpenFormulaEditor,
+    },
+    ref
+  ) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
     const flashTokenRef = useRef(0);
     const flashTimerRef = useRef<number | null>(null);
     const skipNextOnChangeRef = useRef(false);
+    const lastPickHoverLineRef = useRef<number | null>(null);
 
     const onChangeRef = useRef(onChange);
     const onSaveRef = useRef(onSave);
     const onForwardSyncRef = useRef(onForwardSync);
+    const pickInsertModeRef = useRef(pickInsertMode);
+    const onPickInsertRef = useRef(onPickInsert);
+    const onPickHoverRef = useRef(onPickHover);
+    const onOpenFormulaEditorRef = useRef(onOpenFormulaEditor);
     onChangeRef.current = onChange;
     onSaveRef.current = onSave;
     onForwardSyncRef.current = onForwardSync;
+    pickInsertModeRef.current = pickInsertMode;
+    onPickInsertRef.current = onPickInsert;
+    onPickHoverRef.current = onPickHover;
+    onOpenFormulaEditorRef.current = onOpenFormulaEditor;
 
     const compartmentsRef = useRef({
       theme: new Compartment(),
@@ -126,6 +262,97 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
           coords: c ? { x: c.left + 8, y: (c.top + c.bottom) / 2 } : null,
         };
       },
+      getCursorPosition() {
+        const view = viewRef.current;
+        if (!view) return { offset: 0, line: 1, col: 1 };
+        const offset = view.state.selection.main.head;
+        const lineObj = view.state.doc.lineAt(offset);
+        return {
+          offset,
+          line: lineObj.number,
+          col: offset - lineObj.from + 1,
+        };
+      },
+      getFormulaAtCursor() {
+        const view = viewRef.current;
+        if (!view) return null;
+        const offset = view.state.selection.main.head;
+        return detectFormulaAtOffset(view.state.doc.toString(), offset);
+      },
+      insertFormula(rawLatex, format, target) {
+        const view = viewRef.current;
+        if (!view) return null;
+        const doc = view.state.doc;
+        const docLen = doc.length;
+
+        let from: number;
+        let to: number;
+        if (target && 'replaceFrom' in target) {
+          from = Math.min(Math.max(0, target.replaceFrom), docLen);
+          to = Math.min(Math.max(from, target.replaceTo), docLen);
+        } else if (target && 'offset' in target) {
+          from = Math.min(Math.max(0, target.offset), docLen);
+          to = from;
+        } else {
+          from = view.state.selection.main.from;
+          to = view.state.selection.main.to;
+        }
+
+        const startLineObj = doc.lineAt(from);
+        const endLineObj = doc.lineAt(to);
+        const baseIndent = (startLineObj.text.match(/^[ \t]*/) ?? [''])[0];
+        const wrapped = wrapFormulaLatex(rawLatex, format, baseIndent);
+        if (!wrapped) return null;
+
+        let prefix = '';
+        let suffix = '';
+
+        if (format !== 'inline') {
+          const beforeOnLine = startLineObj.text.slice(0, from - startLineObj.from);
+          const afterOnLine = endLineObj.text.slice(to - endLineObj.from);
+
+          if (beforeOnLine.trim().length > 0) {
+            prefix = `\n${baseIndent}`;
+          } else if (beforeOnLine.length < baseIndent.length) {
+            prefix = baseIndent.slice(beforeOnLine.length);
+          }
+
+          if (afterOnLine.trim().length > 0) {
+            suffix = `\n${baseIndent}`;
+          }
+        }
+
+        const fullInsert = `${prefix}${wrapped}${suffix}`;
+        const formulaStartOffset = from + prefix.length;
+        const cursorAfter = formulaStartOffset + wrapped.length;
+
+        const token = ++flashTokenRef.current;
+        view.dispatch({
+          changes: { from, to, insert: fullInsert },
+          selection: { anchor: cursorAfter },
+        });
+
+        const insertedLine = view.state.doc.lineAt(
+          Math.min(formulaStartOffset, view.state.doc.length)
+        ).number;
+
+        view.dispatch({
+          effects: [
+            EditorView.scrollIntoView(cursorAfter, { y: 'center' }),
+            setSyncFlashLine.of({ line: insertedLine, token }),
+            setPickHoverLine.of(null),
+          ],
+        });
+        lastPickHoverLineRef.current = null;
+        view.focus();
+
+        if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = window.setTimeout(() => {
+          viewRef.current?.dispatch({ effects: setSyncFlashLine.of(null) });
+        }, 2700);
+
+        return { line: insertedLine };
+      },
       focus() {
         viewRef.current?.focus();
       },
@@ -150,6 +377,7 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
           latexFoldService,
           autocompletion({ override: [latexCompletions], activateOnTyping: true }),
           syncFlashField,
+          pickHoverField,
           comps.theme.of(getEditorTheme(settings.editorTheme)),
           comps.typography.of(buildTypographyExt(settings)),
           comps.wrap.of(settings.wordWrap ? EditorView.lineWrapping : []),
@@ -178,6 +406,13 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
                   line,
                   c ? { x: c.left + 8, y: (c.top + c.bottom) / 2 } : null
                 );
+                return true;
+              },
+            },
+            {
+              key: 'Mod-Shift-m',
+              run: () => {
+                onOpenFormulaEditorRef.current?.();
                 return true;
               },
             },
@@ -326,12 +561,101 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
       view.dispatch(setDiagnostics(view.state, cmDiags));
     }, [diagnostics, filePath]);
 
+    // Interactive pick-insert capture handlers (preempts KaTeX widget mousedown & text selection)
+    useEffect(() => {
+      const container = containerRef.current;
+      if (!pickInsertMode || !container) {
+        if (lastPickHoverLineRef.current !== null) {
+          lastPickHoverLineRef.current = null;
+          viewRef.current?.dispatch({ effects: setPickHoverLine.of(null) });
+        }
+        return;
+      }
+
+      const resolveOffsetFromEvent = (e: MouseEvent, view: EditorView): number | null => {
+        const scroller = view.scrollDOM;
+        const rect = scroller.getBoundingClientRect();
+        // Allow user to drag scrollbars while picking an insertion location
+        if (
+          (scroller.scrollHeight > scroller.clientHeight && e.clientX > rect.right - 12) ||
+          (scroller.scrollWidth > scroller.clientWidth && e.clientY > rect.bottom - 12)
+        ) {
+          return null;
+        }
+        const exact = view.posAtCoords({ x: e.clientX, y: e.clientY }, false);
+        if (exact !== null) return exact;
+        if (
+          e.clientX >= rect.left &&
+          e.clientX <= rect.right &&
+          e.clientY >= rect.top &&
+          e.clientY <= rect.bottom
+        ) {
+          return view.state.doc.length;
+        }
+        return null;
+      };
+
+      const handleMouseMove = (e: MouseEvent) => {
+        const view = viewRef.current;
+        if (!view || !pickInsertModeRef.current) return;
+        const offset = resolveOffsetFromEvent(e, view);
+        if (offset === null) {
+          if (lastPickHoverLineRef.current !== null) {
+            lastPickHoverLineRef.current = null;
+            view.dispatch({ effects: setPickHoverLine.of(null) });
+            onPickHoverRef.current?.(null);
+          }
+          return;
+        }
+        const lineObj = view.state.doc.lineAt(offset);
+        const col = offset - lineObj.from + 1;
+        if (lastPickHoverLineRef.current !== lineObj.number) {
+          lastPickHoverLineRef.current = lineObj.number;
+          view.dispatch({ effects: setPickHoverLine.of(lineObj.number) });
+        }
+        onPickHoverRef.current?.({ line: lineObj.number, col });
+      };
+
+      const handleMouseLeave = () => {
+        const view = viewRef.current;
+        if (lastPickHoverLineRef.current !== null) {
+          lastPickHoverLineRef.current = null;
+          view?.dispatch({ effects: setPickHoverLine.of(null) });
+        }
+        onPickHoverRef.current?.(null);
+      };
+
+      const handleMouseDown = (e: MouseEvent) => {
+        if (!pickInsertModeRef.current || e.button !== 0) return;
+        const view = viewRef.current;
+        if (!view) return;
+        const offset = resolveOffsetFromEvent(e, view);
+        if (offset === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const lineObj = view.state.doc.lineAt(offset);
+        const col = offset - lineObj.from + 1;
+        onPickInsertRef.current?.({ offset, line: lineObj.number, col });
+      };
+
+      container.addEventListener('mousemove', handleMouseMove, true);
+      container.addEventListener('mouseleave', handleMouseLeave);
+      container.addEventListener('mousedown', handleMouseDown, true);
+
+      return () => {
+        container.removeEventListener('mousemove', handleMouseMove, true);
+        container.removeEventListener('mouseleave', handleMouseLeave);
+        container.removeEventListener('mousedown', handleMouseDown, true);
+      };
+    }, [pickInsertMode]);
+
     const measureCls = settings.maxWidth > 0 ? 'cm-editor-measured' : '';
+    const pickCls = pickInsertMode ? 'cm-pick-insert-mode' : '';
 
     return (
       <div
         ref={containerRef}
-        className={`h-full w-full overflow-hidden select-text ${measureCls}`}
+        className={`h-full w-full overflow-hidden select-text ${measureCls} ${pickCls}`.trim()}
         style={
           settings.maxWidth > 0
             ? ({ '--cm-measure': `${settings.maxWidth}ch` } as React.CSSProperties)
