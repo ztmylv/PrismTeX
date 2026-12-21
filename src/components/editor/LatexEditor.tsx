@@ -9,14 +9,20 @@ import {
   lineNumbers as cmLineNumbers,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  completionKeymap,
+} from '@codemirror/autocomplete';
 import { bracketMatching, foldGutter, foldKeymap } from '@codemirror/language';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { setDiagnostics, type Diagnostic } from '@codemirror/lint';
-import type { AppSettings, DiagnosticItem } from '../../../shared/types';
+import type { AppSettings, DiagnosticItem, MathPreviewMode } from '../../../shared/types';
 import { latexCompletions, latexFoldService, latexLanguage } from './latexLanguage';
 import { katexPreviewExtension } from './katexExtension';
 import { focusModeExtension } from './focusModeExtension';
+import { indentGuidesExtension } from './indentGuidesExtension';
 import { getEditorTheme, setSyncFlashLine, syncFlashField } from './editorThemes';
 
 export interface LatexEditorHandle {
@@ -33,6 +39,10 @@ interface LatexEditorProps {
   onChange: (val: string) => void;
   onSave: () => void;
   onForwardSync: (line: number, coords: { x: number; y: number } | null) => void;
+}
+
+function resolveMathPreviewMode(settings: AppSettings): MathPreviewMode {
+  return settings.mathPreviewMode ?? (settings.katexPreview ? 'live' : 'source');
 }
 
 export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>(
@@ -55,6 +65,7 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
       typography: new Compartment(),
       wrap: new Compartment(),
       lineNumbers: new Compartment(),
+      indentGuides: new Compartment(),
       folding: new Compartment(),
       katex: new Compartment(),
       focus: new Compartment(),
@@ -62,6 +73,9 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
 
     const buildTypographyExt = (s: AppSettings) =>
       EditorView.theme({
+        '&': {
+          '--cm-line-height': `${s.lineHeight}`,
+        },
         '.cm-scroller': {
           fontSize: `${s.fontSize}px`,
           lineHeight: `${s.lineHeight}`,
@@ -79,6 +93,7 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
         const pos = Math.min(lineObj.from + Math.max(0, column), lineObj.to);
 
         const token = ++flashTokenRef.current;
+        // Selecting `pos` immediately reveals raw LaTeX if the target line was inside a rendered KaTeX block
         view.dispatch({
           selection: { anchor: pos },
           effects: [
@@ -139,9 +154,12 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
           comps.typography.of(buildTypographyExt(settings)),
           comps.wrap.of(settings.wordWrap ? EditorView.lineWrapping : []),
           comps.lineNumbers.of(settings.lineNumbers ? cmLineNumbers() : []),
+          comps.indentGuides.of(indentGuidesExtension(settings.indentGuides)),
           comps.folding.of(settings.codeFolding ? foldGutter() : []),
-          comps.katex.of(katexPreviewExtension(settings.katexPreview)),
-          comps.focus.of(focusModeExtension(settings.displayMode === 'focus' || settings.displayMode === 'zen')),
+          comps.katex.of(katexPreviewExtension(resolveMathPreviewMode(settings))),
+          comps.focus.of(
+            focusModeExtension(settings.displayMode === 'focus' || settings.displayMode === 'zen')
+          ),
           keymap.of([
             {
               key: 'Mod-s',
@@ -156,7 +174,10 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
                 const pos = v.state.selection.main.head;
                 const line = v.state.doc.lineAt(pos).number;
                 const c = v.coordsAtPos(pos);
-                onForwardSyncRef.current(line, c ? { x: c.left + 8, y: (c.top + c.bottom) / 2 } : null);
+                onForwardSyncRef.current(
+                  line,
+                  c ? { x: c.left + 8, y: (c.top + c.bottom) / 2 } : null
+                );
                 return true;
               },
             },
@@ -216,23 +237,73 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
       }
     }, [value, filePath]);
 
-    // Reactively reconfigure display settings via Compartments
+    // Reactively reconfigure only the Compartments whose specific settings actually changed
+    const mathPreviewMode = resolveMathPreviewMode(settings);
+    const focusEnabled = settings.displayMode === 'focus' || settings.displayMode === 'zen';
+
     useEffect(() => {
-      const view = viewRef.current;
-      if (!view) return;
-      const comps = compartmentsRef.current;
-      view.dispatch({
-        effects: [
-          comps.theme.reconfigure(getEditorTheme(settings.editorTheme)),
-          comps.typography.reconfigure(buildTypographyExt(settings)),
-          comps.wrap.reconfigure(settings.wordWrap ? EditorView.lineWrapping : []),
-          comps.lineNumbers.reconfigure(settings.lineNumbers ? cmLineNumbers() : []),
-          comps.folding.reconfigure(settings.codeFolding ? foldGutter() : []),
-          comps.katex.reconfigure(katexPreviewExtension(settings.katexPreview)),
-          comps.focus.reconfigure(focusModeExtension(settings.displayMode === 'focus' || settings.displayMode === 'zen')),
-        ],
+      viewRef.current?.dispatch({
+        effects: compartmentsRef.current.theme.reconfigure(getEditorTheme(settings.editorTheme)),
       });
-    }, [settings]);
+    }, [settings.editorTheme]);
+
+    useEffect(() => {
+      viewRef.current?.dispatch({
+        effects: compartmentsRef.current.typography.reconfigure(
+          buildTypographyExt({
+            ...settings,
+            fontSize: settings.fontSize,
+            lineHeight: settings.lineHeight,
+            ligatures: settings.ligatures,
+          })
+        ),
+      });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [settings.fontSize, settings.lineHeight, settings.ligatures]);
+
+    useEffect(() => {
+      viewRef.current?.dispatch({
+        effects: compartmentsRef.current.wrap.reconfigure(
+          settings.wordWrap ? EditorView.lineWrapping : []
+        ),
+      });
+    }, [settings.wordWrap]);
+
+    useEffect(() => {
+      viewRef.current?.dispatch({
+        effects: compartmentsRef.current.lineNumbers.reconfigure(
+          settings.lineNumbers ? cmLineNumbers() : []
+        ),
+      });
+    }, [settings.lineNumbers]);
+
+    useEffect(() => {
+      viewRef.current?.dispatch({
+        effects: compartmentsRef.current.indentGuides.reconfigure(
+          indentGuidesExtension(settings.indentGuides)
+        ),
+      });
+    }, [settings.indentGuides]);
+
+    useEffect(() => {
+      viewRef.current?.dispatch({
+        effects: compartmentsRef.current.folding.reconfigure(
+          settings.codeFolding ? foldGutter() : []
+        ),
+      });
+    }, [settings.codeFolding]);
+
+    useEffect(() => {
+      viewRef.current?.dispatch({
+        effects: compartmentsRef.current.katex.reconfigure(katexPreviewExtension(mathPreviewMode)),
+      });
+    }, [mathPreviewMode]);
+
+    useEffect(() => {
+      viewRef.current?.dispatch({
+        effects: compartmentsRef.current.focus.reconfigure(focusModeExtension(focusEnabled)),
+      });
+    }, [focusEnabled]);
 
     // Push compiler diagnostics inline
     useEffect(() => {
@@ -256,12 +327,11 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
     }, [diagnostics, filePath]);
 
     const measureCls = settings.maxWidth > 0 ? 'cm-editor-measured' : '';
-    const indentCls = settings.indentGuides ? 'cm-indent-guides' : '';
 
     return (
       <div
         ref={containerRef}
-        className={`h-full w-full overflow-hidden select-text ${measureCls} ${indentCls}`}
+        className={`h-full w-full overflow-hidden select-text ${measureCls}`}
         style={
           settings.maxWidth > 0
             ? ({ '--cm-measure': `${settings.maxWidth}ch` } as React.CSSProperties)

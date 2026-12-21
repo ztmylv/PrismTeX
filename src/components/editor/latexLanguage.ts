@@ -1,64 +1,261 @@
 import { StreamLanguage, foldService } from '@codemirror/language';
 import type { CompletionContext, CompletionResult, Completion } from '@codemirror/autocomplete';
 
+type BraceContext = 'normal' | 'env-begin' | 'env-end' | 'heading' | 'link' | 'arg';
+type ExpectArgKind = null | 'env-begin' | 'env-end' | 'heading' | 'link' | 'arg' | 'cmd';
+
 interface LatexState {
-  inMath: number; // 0 = text, 1 = $...$, 2 = $$...$$
-  inCommand: boolean;
+  /** 0 = text, 1 = inline $...$ or \(...\), 2 = display $$...$$ or \[...\] */
+  inMath: number;
+  /** Nesting depth inside math environments such as equation / align / gather */
+  mathEnvDepth: number;
+  /** Immediate argument expectation right after a LaTeX command */
+  expectArg: ExpectArgKind;
+  /** Inside optional [...] bracket argument of a command */
+  inOptBracket: number;
+  /** Stack of open {...} contexts */
+  braceStack: BraceContext[];
 }
 
-const HEADING_CMDS = /^\\(?:part|chapter|section|subsection|subsubsection|paragraph|subparagraph)\*?$/;
-const STRUCT_CMDS = /^\\(?:begin|end|documentclass|usepackage|input|include|bibliography|bibliographystyle|newcommand|renewcommand|newtheorem)$/;
+const HEADING_CMDS =
+  /^\\(?:part|chapter|section|subsection|subsubsection|paragraph|subparagraph|title)\*?$/;
+
+const STRUCT_CMDS =
+  /^\\(?:begin|end|documentclass|usepackage|RequirePackage|input|include|bibliography|bibliographystyle|newcommand|renewcommand|providecommand|newtheorem|DeclareMathOperator|setmainfont|setsansfont|setmonofont|setCJKmainfont|setCJKsansfont|setCJKmonofont|geometry|hypersetup|definecolor)\*?$/;
+
+const REF_CITE_CMDS =
+  /^\\(?:cite|citep|citet|citeauthor|citeyear|citealt|citealp|autocite|textcite|parencite|footcite|nocite|ref|eqref|pageref|autoref|nameref|cref|Cref|vref|label|href|url)\*?$/;
+
+const ARG_CMDS =
+  /^\\(?:documentclass|usepackage|RequirePackage|input|include|includegraphics|bibliography|bibliographystyle|setmainfont|setsansfont|setmonofont|setCJKmainfont|setCJKsansfont|setCJKmonofont|geometry|hypersetup|color|textcolor|definecolor|pagestyle|thispagestyle|bibliographystyle|texttt|textbf|textit|emph|underline)\*?$/;
+
+const MATH_ENVS = new Set([
+  'equation',
+  'equation*',
+  'align',
+  'align*',
+  'gather',
+  'gather*',
+  'multline',
+  'multline*',
+  'flalign',
+  'flalign*',
+  'alignat',
+  'alignat*',
+  'eqnarray',
+  'eqnarray*',
+  'math',
+  'displaymath',
+  'split',
+  'cases',
+  'dcases',
+  'rcases',
+  'matrix',
+  'pmatrix',
+  'bmatrix',
+  'Bmatrix',
+  'vmatrix',
+  'Vmatrix',
+  'smallmatrix',
+]);
+
+function isMathActive(state: LatexState): boolean {
+  return state.inMath > 0 || state.mathEnvDepth > 0;
+}
 
 export const latexLanguage = StreamLanguage.define<LatexState>({
   name: 'latex',
-  startState: () => ({ inMath: 0, inCommand: false }),
+  startState: (): LatexState => ({
+    inMath: 0,
+    mathEnvDepth: 0,
+    expectArg: null,
+    inOptBracket: 0,
+    braceStack: [],
+  }),
+  copyState: (state): LatexState => ({
+    inMath: state.inMath,
+    mathEnvDepth: state.mathEnvDepth,
+    expectArg: state.expectArg,
+    inOptBracket: state.inOptBracket,
+    braceStack: state.braceStack.slice(),
+  }),
+  blankLine(state) {
+    // Recover cleanly if the user is mid-edit on an unclosed inline $
+    if (state.inMath === 1) state.inMath = 0;
+    state.expectArg = null;
+    state.inOptBracket = 0;
+  },
   token(stream, state) {
-    // Comments
+    // 1. Comments (% ...)
     if (stream.match(/^%.*/)) {
       return 'comment';
     }
 
-    // Escaped special characters
-    if (stream.match(/^\\[\\$%&#_{}~^,;!]/)) {
-      return 'escape';
+    // Preserve whitespace without resetting expectArg (handles \usepackage [opt] {pkg})
+    if (stream.eatSpace()) {
+      return null;
     }
 
-    // Display math $$
+    // 2. Display math delimiters $$ and \[ \]
     if (stream.match('$$')) {
       state.inMath = state.inMath === 2 ? 0 : 2;
-      return 'keyword';
+      state.expectArg = null;
+      return 'meta';
+    }
+    if (stream.match(/^\\\[/)) {
+      state.inMath = 2;
+      state.expectArg = null;
+      return 'meta';
+    }
+    if (stream.match(/^\\\]/)) {
+      if (state.inMath === 2) state.inMath = 0;
+      state.expectArg = null;
+      return 'meta';
     }
 
-    // Inline math $
+    // Inline math delimiters \( \) and $
+    if (stream.match(/^\\\(/)) {
+      state.inMath = 1;
+      state.expectArg = null;
+      return 'meta';
+    }
+    if (stream.match(/^\\\)/)) {
+      if (state.inMath === 1) state.inMath = 0;
+      state.expectArg = null;
+      return 'meta';
+    }
     if (stream.match('$')) {
       if (state.inMath === 1) state.inMath = 0;
       else if (state.inMath === 0) state.inMath = 1;
-      return 'keyword';
+      state.expectArg = null;
+      return 'meta';
     }
 
-    // \[ and \]
-    if (stream.match(/^\\\[/) || stream.match(/^\\\]/)) {
-      state.inMath = stream.current() === '\\[' ? 2 : 0;
-      return 'keyword';
+    // 3. Escaped special characters
+    if (stream.match(/^\\[\\$%&#_{}~^,;!| ]/)) {
+      state.expectArg = null;
+      return 'escape';
     }
 
-    // Control sequence \foo
-    if (stream.match(/^\\[a-zA-Z@]+\*?/)) {
-      const cmd = stream.current();
-      if (HEADING_CMDS.test(cmd)) return 'heading';
-      if (STRUCT_CMDS.test(cmd)) return 'definitionKeyword';
-      if (state.inMath > 0) return 'variableName';
-      return 'keyword';
+    // 4. Optional command arguments [...] (outside math)
+    if (stream.peek() === '[' && !isMathActive(state) && (state.expectArg !== null || state.inOptBracket > 0)) {
+      stream.next();
+      state.inOptBracket++;
+      return 'bracket';
+    }
+    if (stream.peek() === ']' && state.inOptBracket > 0) {
+      stream.next();
+      state.inOptBracket--;
+      return 'bracket';
+    }
+    if (state.inOptBracket > 0) {
+      if (stream.match(/^\\[a-zA-Z@]+\*?/)) {
+        return 'keyword';
+      }
+      if (stream.match(/^[^\\[\]%{}]+/)) {
+        return 'attributeValue';
+      }
     }
 
-    // Braces & brackets
-    if (stream.match(/^[{}[\]()]/)) {
+    // 5. Opening & closing braces with semantic argument context
+    if (stream.peek() === '{') {
+      stream.next();
+      let ctx: BraceContext = 'normal';
+      if (state.expectArg === 'env-begin') ctx = 'env-begin';
+      else if (state.expectArg === 'env-end') ctx = 'env-end';
+      else if (state.expectArg === 'heading') ctx = 'heading';
+      else if (state.expectArg === 'link') ctx = 'link';
+      else if (state.expectArg === 'arg') ctx = 'arg';
+      state.expectArg = null;
+      state.braceStack.push(ctx);
       return 'bracket';
     }
 
-    // Math operators & table separators
+    if (stream.peek() === '}') {
+      stream.next();
+      state.braceStack.pop();
+      state.expectArg = null;
+      return 'bracket';
+    }
+
+    const currentBrace = state.braceStack[state.braceStack.length - 1] ?? 'normal';
+
+    // Inside \begin{envName} or \end{envName}
+    if (currentBrace === 'env-begin' || currentBrace === 'env-end') {
+      if (stream.match(/^[a-zA-Z0-9*._-]+/)) {
+        const envName = stream.current();
+        if (MATH_ENVS.has(envName)) {
+          if (currentBrace === 'env-begin') state.mathEnvDepth++;
+          else if (state.mathEnvDepth > 0) state.mathEnvDepth--;
+        }
+        return 'typeName';
+      }
+    }
+
+    // Inside \cite{...} / \ref{...} / \eqref{...} / \label{...} / \url{...}
+    if (currentBrace === 'link') {
+      if (stream.match(/^[^}%\\]+/)) {
+        return 'link';
+      }
+    }
+
+    // 6. Control sequences \command
+    if (stream.match(/^\\[a-zA-Z@]+\*?/)) {
+      const cmd = stream.current();
+
+      if (cmd === '\\begin') {
+        state.expectArg = 'env-begin';
+        return 'definitionKeyword';
+      }
+      if (cmd === '\\end') {
+        state.expectArg = 'env-end';
+        return 'definitionKeyword';
+      }
+      if (HEADING_CMDS.test(cmd)) {
+        state.expectArg = 'heading';
+        return 'heading';
+      }
+      if (REF_CITE_CMDS.test(cmd)) {
+        state.expectArg = 'link';
+        return 'link';
+      }
+      if (STRUCT_CMDS.test(cmd)) {
+        state.expectArg = ARG_CMDS.test(cmd) ? 'arg' : 'cmd';
+        return 'definitionKeyword';
+      }
+      if (isMathActive(state)) {
+        state.expectArg = null;
+        return 'variableName';
+      }
+      state.expectArg = ARG_CMDS.test(cmd) ? 'arg' : 'cmd';
+      return 'keyword';
+    }
+
+    // Any other non-bracket token clears immediate expectArg
+    state.expectArg = null;
+
+    // Inside \section{...} heading title (non-math text)
+    if (currentBrace === 'heading' && !isMathActive(state)) {
+      if (stream.match(/^[^\\{}$%]+/)) {
+        return 'heading';
+      }
+    }
+
+    // Inside package / path / style argument {...} (non-math)
+    if (currentBrace === 'arg' && !isMathActive(state)) {
+      if (stream.match(/^[^\\{}$%]+/)) {
+        return 'attributeValue';
+      }
+    }
+
+    // 7. Brackets & parentheses
+    if (stream.match(/^[[\]()]/)) {
+      return 'bracket';
+    }
+
+    // 8. Math operators & alignment separators
     if (stream.match(/^[&^_=+\-*/<>|]/)) {
-      return state.inMath > 0 ? 'operator' : 'punctuation';
+      return isMathActive(state) ? 'operator' : 'punctuation';
     }
 
     // Numbers
@@ -66,8 +263,22 @@ export const latexLanguage = StreamLanguage.define<LatexState>({
       return 'number';
     }
 
+    // Math body vs plain prose text
+    if (isMathActive(state)) {
+      if (stream.match(/^[a-zA-Z]+/)) {
+        return 'string';
+      }
+      stream.next();
+      return 'string';
+    }
+
+    // Consume plain prose chunks cleanly (supports Chinese & English text efficiently)
+    if (stream.match(/^[^\\{}$%[\]()&^_=+\-*/<>|0-9\s]+/)) {
+      return null;
+    }
+
     stream.next();
-    return state.inMath > 0 ? 'string' : null;
+    return null;
   },
   languageData: {
     commentTokens: { line: '%' },
@@ -93,8 +304,9 @@ export const latexFoldService = foldService.of((state, lineStart, lineEnd) => {
   const beginMatch = /\\begin\{([^}]+)\}/.exec(lineText);
   if (beginMatch) {
     const env = beginMatch[1];
-    const beginRe = new RegExp(`\\\\begin\\{${env.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\}`, 'g');
-    const endRe = new RegExp(`\\\\end\\{${env.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\}`, 'g');
+    const escaped = env.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const beginRe = new RegExp(`\\\\begin\\{${escaped}\\}`, 'g');
+    const endRe = new RegExp(`\\\\end\\{${escaped}\\}`, 'g');
     // Skip single-line \begin{x}...\end{x}
     if (endRe.test(lineText)) return null;
 
@@ -115,7 +327,9 @@ export const latexFoldService = foldService.of((state, lineStart, lineEnd) => {
   }
 
   // 2. \section / \subsection folding
-  const secMatch = /^\\(part|chapter|section|subsection|subsubsection|paragraph)\*?\{/.exec(lineText.trim());
+  const secMatch = /^\\(part|chapter|section|subsection|subsubsection|paragraph)\*?\{/.exec(
+    lineText.trim()
+  );
   if (secMatch) {
     const level = SECTION_LEVELS[secMatch[1]];
     const startLineNo = state.doc.lineAt(lineStart).number;
@@ -144,6 +358,9 @@ const ENVIRONMENTS = [
   'align',
   'align*',
   'gather',
+  'gather*',
+  'multline',
+  'multline*',
   'cases',
   'pmatrix',
   'bmatrix',
@@ -196,7 +413,12 @@ const COMMAND_COMPLETIONS: Completion[] = [
   { label: '\\eqref', apply: '\\eqref{}', detail: '公式引用', type: 'property' },
   { label: '\\cite', apply: '\\cite{}', detail: '文献引用', type: 'property' },
   { label: '\\usepackage', apply: '\\usepackage{}', detail: '导入宏包', type: 'keyword' },
-  { label: '\\includegraphics', apply: '\\includegraphics[width=0.8\\linewidth]{}', detail: '插入图片', type: 'function' },
+  {
+    label: '\\includegraphics',
+    apply: '\\includegraphics[width=0.8\\linewidth]{}',
+    detail: '插入图片',
+    type: 'function',
+  },
   { label: '\\caption', apply: '\\caption{}', detail: '图表标题', type: 'property' },
   { label: '\\item', apply: '\\item ', detail: '列表项', type: 'keyword' },
   { label: '\\alpha', detail: 'α', type: 'constant' },
