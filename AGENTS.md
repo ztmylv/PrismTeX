@@ -47,7 +47,7 @@ src/
       PrismLogo.tsx             # Minimal geometric monochrome prism SVG mark + Inter wordmark
       BorderBeam.tsx            # Restrained optical edge shimmer shown while compiling
       SyncBeamOverlay.tsx       # Cross-pane luminous Bezier beam, traveling pulse & dual-ring endpoint ripples for SyncTeX jumps
-      DynamicStatusIsland.tsx   # Morphing centered titlebar status pill covering all 7 CompileUiPhase states + no-engine/installing
+      DynamicStatusIsland.tsx   # Auto-shrinking/hover-expanding centered titlebar status pill/circular orb covering all 7 CompileUiPhase states + no-engine/installing
     editor/
       LatexEditor.tsx           # CodeMirror 6 wrapper with granular reactive Compartments, jumpToLine(), formula pick/insert API, Ctrl+S, Ctrl+Shift+J, Ctrl+Shift+M, Alt+Click
       formulaCatalog.ts         # FormulaFormat, 6 categorized KaTeX palettes, dynamic m×n buildMatrixLatex, wrapFormulaLatex & LRU renderKatexSafe
@@ -92,7 +92,8 @@ electron-builder.yml            # Windows x64 NSIS packaging (release/PrismTeX-S
    - `.synctex.gz` parsing stays pure TypeScript inside `electron/synctex.ts` (no dependency on external `synctex` CLI).
 3. **Real-Time Preview, 7-State Lifecycle & Bidirectional Sync**:
    - Toggleable debounced auto-compile (~750ms default) + `Ctrl+S` immediate save & compile.
-   - Track all 7 `CompileUiPhase` states (`uncompiled`, `compiling`, `loading-pdf`, `success`, `warning`, `compile-error`, `pdf-load-error`) with a renderer `compileRunIdRef` guard so stale results never overwrite newer compiles.
+   - Track all 7 `CompileUiPhase` states (`uncompiled`, `compiling`, `loading-pdf`, `success`, `warning`, `compile-error`, `pdf-load-error`) with a renderer `compileRunIdRef` guard so stale results never overwrite newer compiles. `DynamicStatusIsland` auto-shrinks settled states (`success`, `warning`, `uncompiled`) into a `30×30px` circular Liquid Glass orb with a centered indicator dot after `3200ms` and smoothly expands on hover/focus (`700ms` leave grace); active/error states remain expanded.
+   - `ignoreWarnings` (`忽略黄色警告`, default `false` in `AppSettings`, toggleable in Display Settings -> Editor): suppresses yellow compile warning alerts in `DynamicStatusIsland` (settling to `success` when `errorCount === 0`) and hides inline CodeMirror warning squiggles while keeping errors prominent and retaining all warnings/logs in `DiagnosticsBar` (``Ctrl+` ``).
    - Zero-flash PDF refresh: keep existing rendered PDF visible while new bytes render, preserving scroll position and zoom; surface PDF load errors explicitly rather than failing silently to `0 / 0`.
    - **Sync Mode** toggle in titlebar:
      - **ON**: single-click PDF element triggers inverse sync (`pdf -> code`).
@@ -114,9 +115,9 @@ electron-builder.yml            # Windows x64 NSIS packaging (release/PrismTeX-S
    - Borderless file tabs with `layoutId` active indicator and fixed close-button width (zero hover layout shift); drift-free `GlassButton` across all toolbars.
    - No redundant editor pane status bar; diagnostics bar (``Ctrl+` ``) and file sidebar stay collapsed by default.
    - PDF preview includes **Dark Mode Smart Invert** (`.pdf-canvas-invert`).
-7. **Windows Installer Packaging & GitHub Releases Auto-Updater**:
-   - `npm run dist:win` packages a Windows x64 NSIS installer via `electron-builder.yml` using `build/icon.ico`, outputting `release/PrismTeX-Setup-1.0.0.exe`, `release/latest.yml`, and `release/PrismTeX-Setup-1.0.0.exe.blockmap`.
-   - `electron/updater.ts` + `UpdateModal.tsx` check `ztmylv/PrismTeX` GitHub Releases via `electron-updater` when packaged and fall back to the GitHub Releases API in dev/unpackaged mode, supporting optional private-repo PATs persisted in local settings (`githubToken`).
+7. **Windows Installer Packaging & Public GitHub Releases Auto-Updater**:
+   - `npm run dist:win` packages a Windows x64 NSIS installer via `electron-builder.yml` using `build/icon.ico`, outputting `release/PrismTeX-Setup-${version}.exe`, `release/latest.yml`, and `release/PrismTeX-Setup-${version}.exe.blockmap`.
+   - `electron/updater.ts` + `UpdateModal.tsx` check the public `ztmylv/PrismTeX` GitHub Releases with zero token required via `electron-updater` when packaged and fall back to the GitHub Releases API in dev/unpackaged mode (retaining optional local `githubToken` PAT support for private forks/mirrors).
    - `.github/workflows/release.yml` automatically builds and publishes Windows NSIS artifacts whenever a `v*.*.*` tag is pushed (or via `workflow_dispatch`).
 
 ---
@@ -142,7 +143,7 @@ npm run verify:core
 # Regenerate build/icon.png & build/icon.ico
 npm run build:icon
 
-# Package Windows x64 NSIS installer -> release/PrismTeX-Setup-1.0.0.exe
+# Package Windows x64 NSIS installer -> release/PrismTeX-Setup-${version}.exe
 npm run dist:win
 ```
 

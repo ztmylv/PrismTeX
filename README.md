@@ -8,7 +8,8 @@ PrismTeX is a standalone desktop LaTeX editor and real-time PDF previewer built 
 
 ### Real-Time Split Preview & Zero-CLI SyncTeX
 - **Zero-Flash PDF Preview**: Powered by `pdfjs-dist` (legacy Chromium-compatible worker bundle) with continuous high-DPI canvas rendering, selectable text layer, zoom controls, and Dark Mode Smart Invert. Recompilations keep the previous PDF visible until the new document finishes rendering while preserving scroll position and zoom.
-- **7-State Compile Lifecycle**: Tracks `uncompiled`, `compiling`, `loading-pdf`, `success`, `warning`, `compile-error`, and `pdf-load-error` with race-safe run IDs so stale compilation results never overwrite newer output.
+- **7-State Compile Lifecycle & Auto-Shrinking Status Island**: Tracks `uncompiled`, `compiling`, `loading-pdf`, `success`, `warning`, `compile-error`, and `pdf-load-error` with race-safe run IDs so stale compilation results never overwrite newer output. Settled states (`success`, `warning`, `uncompiled`) smoothly auto-collapse into a compact circular Liquid Glass orb (`30×30px`) with a centered status dot after 3.2s and expand back to the full pill on hover or focus without shifting neighboring controls; active/error states stay expanded.
+- **Ignore Yellow Warnings (`ignoreWarnings` / `忽略黄色警告`)**: Toggleable in Display Settings -> Editor to suppress non-fatal compile warning alerts in the status island and inline editor squiggles while keeping errors prominent and retaining all raw logs/warnings in Diagnostics (``Ctrl+` ``).
 - **Pure TypeScript Bidirectional SyncTeX**: Parses `.synctex.gz` and `.synctex` directly in `electron/synctex.ts` without requiring an external `synctex` binary.
   - **Forward Sync (Code -> PDF)**: Trigger via toolbar button, `Ctrl+Shift+J`, or `Alt+Click` on any line.
   - **Inverse Sync (PDF -> Code)**: Single-click any PDF element when **Sync Mode** is enabled, or `Ctrl+Click` when Sync Mode is off (allowing normal text selection and copying).
@@ -38,8 +39,8 @@ PrismTeX is a standalone desktop LaTeX editor and real-time PDF previewer built 
 - **Workspace & Diagnostics**: Collapsible multi-file tree sidebar, borderless tab bar with stable hover width, 3 starter templates (`Academic Paper`, `Math & Physics Notes`, `Chinese XeLaTeX`), PDF export, and a collapsible diagnostics/log bar with click-to-jump `file:line` navigation.
 
 ### Packaging & In-App Auto-Updates
-- **Windows NSIS Installer**: Packaged via `electron-builder` (`electron-builder.yml`) with custom generated app/installer icons (`build/icon.ico`, `build/icon.png`), directory selection, Desktop/Start Menu shortcuts, and `release/PrismTeX-Setup-1.0.0.exe` output (plus `latest.yml` and `.blockmap` for differential updates).
-- **In-App GitHub Releases Auto-Updater**: Powered by `electron/updater.ts` (`electron-updater`) and `UpdateModal.tsx` against `ztmylv/PrismTeX`, with live download progress, release notes preview, automatic GitHub Releases API fallback in development/unpackaged builds, and optional locally stored GitHub Personal Access Token (PAT) support for private repositories.
+- **Windows NSIS Installer**: Packaged via `electron-builder` (`electron-builder.yml`) with custom generated app/installer icons (`build/icon.ico`, `build/icon.png`), directory selection, Desktop/Start Menu shortcuts, and `release/PrismTeX-Setup-${version}.exe` output (plus `latest.yml` and `.blockmap` for differential updates).
+- **Public GitHub Releases Auto-Updater**: Powered by `electron/updater.ts` (`electron-updater`) and `UpdateModal.tsx` against the public `ztmylv/PrismTeX` repository—checking and downloading updates directly with no token required, live download progress, release notes preview, automatic GitHub Releases API fallback in development/unpackaged builds, and optional locally stored GitHub Personal Access Token (PAT) support if pointing at a private mirror.
 - **Automated CI Releases**: Pushing a semver tag (`v*.*.*`) triggers `.github/workflows/release.yml` on `windows-latest` to type-check, build, package, and publish the Windows NSIS installer directly to GitHub Releases.
 
 ---
@@ -86,7 +87,7 @@ src/
       PrismLogo.tsx             # Minimal geometric monochrome prism mark & wordmark
       BorderBeam.tsx            # Subtle optical edge shimmer during compilation
       SyncBeamOverlay.tsx       # Cross-pane Bezier arc & endpoint ripples for SyncTeX jumps
-      DynamicStatusIsland.tsx   # Centered morphing status pill covering all 7 compile/PDF phases
+      DynamicStatusIsland.tsx   # Centered morphing status pill (auto-collapses to 30px circular orb, expands on hover/focus) covering all 7 compile/PDF phases
     editor/
       LatexEditor.tsx           # CodeMirror 6 wrapper with granular reactive Compartments, SyncTeX jump & pick-insert API
       formulaCatalog.ts         # Formula categories, dynamic m×n matrix builder, format wrappers & cached KaTeX renderer
@@ -151,13 +152,13 @@ npm run start
 # Regenerate build/icon.png and build/icon.ico
 npm run build:icon
 
-# Package Windows x64 NSIS installer -> release/PrismTeX-Setup-1.0.0.exe
+# Package Windows x64 NSIS installer -> release/PrismTeX-Setup-${version}.exe
 npm run dist:win
 ```
 
 ### Automated GitHub Releases
 
-Push a semantic version tag matching `v*.*.*` (for example `v1.0.0`) to trigger `.github/workflows/release.yml`, which builds, packages, and publishes `PrismTeX-Setup-<version>.exe`, `latest.yml`, and its `.blockmap` to GitHub Releases on `ztmylv/PrismTeX`. The in-app updater (`UpdateModal`) checks `ztmylv/PrismTeX` Releases automatically and supports an optional local GitHub PAT when accessing a private repository.
+Push a semantic version tag matching `v*.*.*` (for example `v1.1.0`) to trigger `.github/workflows/release.yml`, which builds, packages, and publishes `PrismTeX-Setup-${version}.exe`, `latest.yml`, and its `.blockmap` to public GitHub Releases on `ztmylv/PrismTeX`. The in-app updater (`UpdateModal`) checks `ztmylv/PrismTeX` Releases automatically with no PAT required (with optional PAT support for private forks/mirrors).
 
 ### Verification Commands
 
