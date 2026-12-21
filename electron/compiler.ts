@@ -42,6 +42,22 @@ export function getManagedTectonicPath(): string {
 
 const syncCache = new Map<string, SyncTexIndex>();
 const activeProcesses = new Map<string, ChildProcess>();
+const activeProcessExits = new Map<string, Promise<void>>();
+const latestCompileSeq = new Map<string, number>();
+
+function killActiveProcess(projectKey: string): Promise<void> | undefined {
+  const proc = activeProcesses.get(projectKey);
+  const exitPromise = activeProcessExits.get(projectKey);
+  activeProcesses.delete(projectKey);
+  if (proc && !proc.killed) {
+    try {
+      proc.kill();
+    } catch {
+      // ignore
+    }
+  }
+  return exitPromise;
+}
 
 function execFileAsync(cmd: string, args: string[], timeoutMs = 8000): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
@@ -345,15 +361,8 @@ export async function installTectonic(
 
 export function cancelCompile(projectRoot: string) {
   const key = path.resolve(projectRoot).toLowerCase();
-  const proc = activeProcesses.get(key);
-  if (proc && !proc.killed) {
-    try {
-      proc.kill();
-    } catch {
-      // ignore
-    }
-  }
-  activeProcesses.delete(key);
+  latestCompileSeq.set(key, (latestCompileSeq.get(key) ?? 0) + 1);
+  killActiveProcess(key);
 }
 
 export function getBuildDirForProject(projectRoot: string): string {
@@ -369,11 +378,36 @@ export async function compileLatex(
 ): Promise<CompileResult> {
   const started = Date.now();
   const projectKey = path.resolve(req.projectRoot).toLowerCase();
+  const compileSeq = (latestCompileSeq.get(projectKey) ?? 0) + 1;
+  latestCompileSeq.set(projectKey, compileSeq);
+  const isStale = () => latestCompileSeq.get(projectKey) !== compileSeq;
 
-  // Cancel any in-flight compile for this workspace
-  cancelCompile(req.projectRoot);
+  const makeCancelledResult = (engineUsed: ConcreteEngineId | null, log = ''): CompileResult => ({
+    success: false,
+    cancelled: true,
+    engineUsed,
+    durationMs: Date.now() - started,
+    pdfData: null,
+    pdfPath: null,
+    synctexPath: null,
+    hasSyncTex: false,
+    diagnostics: [],
+    log,
+  });
+
+  // Cancel any in-flight compile for this workspace and briefly await OS file handle release
+  const prevExit = killActiveProcess(projectKey);
+  if (prevExit) {
+    await Promise.race([
+      prevExit,
+      new Promise<void>((resolve) => setTimeout(resolve, 400)),
+    ]);
+  }
+  if (isStale()) return makeCancelledResult(null);
 
   const status = await detectEngines(req.engine ?? 'auto', req.customPath ?? '');
+  if (isStale()) return makeCancelledResult(null);
+
   if (!status.activeEngine) {
     return {
       success: false,
@@ -410,6 +444,8 @@ export async function compileLatex(
     };
   }
 
+  if (isStale()) return makeCancelledResult(engineId);
+
   const mainFile = path.resolve(req.mainFile);
   const workDir = path.dirname(mainFile);
   const mainBase = path.basename(mainFile);
@@ -425,7 +461,13 @@ export async function compileLatex(
     args = ['-synctex=1', '-interaction=nonstopmode', '-file-line-error', `-output-directory=${outDir}`, mainBase];
   }
 
-  onStatus?.('compiling', `正在使用 ${ENGINE_META[engineId].name} 编译…`);
+  const emitStatus = (stage: string, message: string) => {
+    if (!isStale()) {
+      onStatus?.(stage, message);
+    }
+  };
+
+  emitStatus('compiling', `正在使用 ${ENGINE_META[engineId].name} 编译…`);
 
   let stdout = '';
   let stderr = '';
@@ -433,73 +475,77 @@ export async function compileLatex(
   let exitCode: number | null = null;
   let spawnErr: Error | null = null;
 
-  await new Promise<void>((resolve) => {
-    const proc = spawn(exePath, args, {
-      cwd: workDir,
-      windowsHide: true,
-      env: { ...process.env },
-    });
-    activeProcesses.set(projectKey, proc);
+  let resolveExit!: () => void;
+  const exitPromise = new Promise<void>((resolve) => {
+    resolveExit = resolve;
+  });
+  activeProcessExits.set(projectKey, exitPromise);
 
-    let timer: NodeJS.Timeout;
-    const resetTimer = (ms: number) => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (!proc.killed) {
-          proc.kill();
-        }
-      }, ms);
-    };
-    resetTimer(180000);
+  const proc = spawn(exePath, args, {
+    cwd: workDir,
+    windowsHide: true,
+    env: { ...process.env },
+  });
+  activeProcesses.set(projectKey, proc);
 
-    proc.stdout?.setEncoding('utf8');
-    proc.stderr?.setEncoding('utf8');
-    const handleChunk = (chunk: string, isErr: boolean) => {
-      if (isErr) stderr += chunk;
-      else stdout += chunk;
-      if (/downloading/i.test(chunk)) {
-        resetTimer(180000);
-        const m = /downloading\s+([^\r\n]+)/i.exec(chunk);
-        onStatus?.('downloading-bundle', m ? `首次获取宏包：${m[1].trim()}` : '首次编译正在自动获取宏包…');
+  let timer: NodeJS.Timeout;
+  const resetTimer = (ms: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!proc.killed) {
+        proc.kill();
       }
-    };
-    proc.stdout?.on('data', (chunk: string) => handleChunk(chunk, false));
-    proc.stderr?.on('data', (chunk: string) => handleChunk(chunk, true));
+    }, ms);
+  };
+  resetTimer(180000);
 
-    proc.on('error', (err) => {
-      spawnErr = err;
-      clearTimeout(timer);
-      resolve();
-    });
+  proc.stdout?.setEncoding('utf8');
+  proc.stderr?.setEncoding('utf8');
+  const handleChunk = (chunk: string, isErr: boolean) => {
+    if (isErr) stderr += chunk;
+    else stdout += chunk;
+    if (/downloading/i.test(chunk)) {
+      resetTimer(180000);
+      const m = /downloading\s+([^\r\n]+)/i.exec(chunk);
+      emitStatus('downloading-bundle', m ? `正在获取宏包：${m[1].trim()}` : '正在自动获取宏包…');
+    }
+  };
+  proc.stdout?.on('data', (chunk: string) => handleChunk(chunk, false));
+  proc.stderr?.on('data', (chunk: string) => handleChunk(chunk, true));
 
-    proc.on('exit', (code, signal) => {
-      clearTimeout(timer);
-      if (activeProcesses.get(projectKey) === proc) {
-        activeProcesses.delete(projectKey);
-      } else {
-        cancelled = true;
-      }
-      if (signal === 'SIGTERM' && cancelled) {
-        cancelled = true;
-      }
-      exitCode = code;
-      resolve();
-    });
+  const cleanupTracking = () => {
+    clearTimeout(timer);
+    if (activeProcesses.get(projectKey) === proc) {
+      activeProcesses.delete(projectKey);
+    }
+    if (activeProcessExits.get(projectKey) === exitPromise) {
+      activeProcessExits.delete(projectKey);
+    }
+  };
+
+  proc.on('error', (err) => {
+    spawnErr = err;
+    cleanupTracking();
+    resolveExit();
   });
 
-  if (cancelled) {
-    return {
-      success: false,
-      cancelled: true,
-      engineUsed: engineId,
-      durationMs: Date.now() - started,
-      pdfData: null,
-      pdfPath: null,
-      synctexPath: null,
-      hasSyncTex: false,
-      diagnostics: [],
-      log: stdout + stderr,
-    };
+  proc.on('exit', (code, signal) => {
+    const wasActive = activeProcesses.get(projectKey) === proc;
+    cleanupTracking();
+    if (!wasActive || isStale()) {
+      cancelled = true;
+    }
+    if (signal === 'SIGTERM' && cancelled) {
+      cancelled = true;
+    }
+    exitCode = code;
+    resolveExit();
+  });
+
+  await exitPromise;
+
+  if (cancelled || isStale()) {
+    return makeCancelledResult(engineId, stdout + stderr);
   }
 
   if (spawnErr) {
@@ -532,32 +578,47 @@ export async function compileLatex(
     }
   }
 
+  if (isStale()) {
+    return makeCancelledResult(engineId, logContent);
+  }
+
   const diagnostics = parseCompileLog(logContent, mainFile);
-  const pdfExists = fs.existsSync(pdfPath) && fs.statSync(pdfPath).size > 0;
-  const pdfData = pdfExists && exitCode === 0 ? new Uint8Array(fs.readFileSync(pdfPath)) : pdfExists ? new Uint8Array(fs.readFileSync(pdfPath)) : null;
+  const pdfStat = fs.existsSync(pdfPath) ? fs.statSync(pdfPath) : null;
+  const pdfExists = !!pdfStat && pdfStat.size > 0;
+  // Exit code 0 with non-fatal warnings (e.g. Tectonic font-path warnings) MUST still succeed and return pdfData
+  const success = exitCode === 0 && pdfExists;
+  const hasErrors = diagnostics.some((d) => d.severity === 'error');
+  const producedFreshPdf = !!pdfStat && pdfStat.mtimeMs >= started - 1500;
+  const shouldReturnPdf = success || (pdfExists && !hasErrors && producedFreshPdf);
+  const pdfData = shouldReturnPdf ? new Uint8Array(fs.readFileSync(pdfPath)) : null;
 
   let foundSyncTex: string | null = null;
   if (fs.existsSync(synctexGzPath)) foundSyncTex = synctexGzPath;
   else if (fs.existsSync(synctexRawPath)) foundSyncTex = synctexRawPath;
 
   let hasSyncTex = false;
-  if (foundSyncTex) {
+  if (foundSyncTex && shouldReturnPdf && !isStale()) {
     try {
       const idx = SyncTexIndex.fromFile(foundSyncTex, workDir);
-      syncCache.set(projectKey, idx);
-      hasSyncTex = true;
+      if (!isStale()) {
+        syncCache.set(projectKey, idx);
+        hasSyncTex = true;
+      }
     } catch {
       hasSyncTex = false;
     }
   }
 
-  const success = exitCode === 0 && pdfExists;
+  if (isStale()) {
+    return makeCancelledResult(engineId, logContent);
+  }
+
   return {
     success,
     engineUsed: engineId,
     durationMs: Date.now() - started,
-    pdfData: success || (pdfExists && exitCode !== 0 && !diagnostics.some((d) => d.severity === 'error')) ? pdfData : null,
-    pdfPath: pdfExists ? pdfPath : null,
+    pdfData,
+    pdfPath: shouldReturnPdf ? pdfPath : null,
     synctexPath: foundSyncTex,
     hasSyncTex,
     diagnostics,

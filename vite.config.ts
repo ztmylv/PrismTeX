@@ -23,6 +23,6 @@ export default defineConfig({
     target: 'es2022',
   },
   optimizeDeps: {
-    include: ['pdfjs-dist'],
+    include: ['pdfjs-dist/legacy/build/pdf.mjs'],
   },
 });
