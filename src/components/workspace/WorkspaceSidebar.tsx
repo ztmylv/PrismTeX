@@ -1,20 +1,21 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ChevronDown,
   ChevronRight,
   FileCode2,
   FilePlus,
+  FileStack,
   FileText,
   Folder,
   FolderOpen,
   Image as ImageIcon,
   Play,
-  Sparkles,
 } from 'lucide-react';
 import type { FileNode, TemplateId, WorkspaceInfo } from '../../../shared/types';
+import { MOTION_TOKENS } from '../../styles/tokens';
 
-interface WorkspaceSidebarProps {
+export interface WorkspaceSidebarProps {
   open: boolean;
   workspace: WorkspaceInfo | null;
   activeFile: string;
@@ -28,9 +29,13 @@ interface WorkspaceSidebarProps {
 
 function FileIcon({ name }: { name: string }) {
   const lower = name.toLowerCase();
-  if (lower.endsWith('.tex') || lower.endsWith('.ltx')) return <FileCode2 className="h-3.5 w-3.5 text-[var(--accent)]" />;
-  if (/\.(png|jpg|jpeg|svg|pdf|webp)$/.test(lower)) return <ImageIcon className="h-3.5 w-3.5 text-[var(--accent-2)]" />;
-  return <FileText className="h-3.5 w-3.5 text-[var(--text-muted)]" />;
+  if (lower.endsWith('.tex') || lower.endsWith('.ltx')) {
+    return <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />;
+  }
+  if (/\.(png|jpg|jpeg|svg|pdf|webp)$/.test(lower)) {
+    return <ImageIcon className="h-3.5 w-3.5 shrink-0 text-[var(--accent-2)]" />;
+  }
+  return <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />;
 }
 
 function TreeNode({
@@ -59,11 +64,15 @@ function TreeNode({
         <button
           type="button"
           onClick={() => setExpanded((e) => !e)}
-          className="flex w-full cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-left text-xs text-[var(--text-secondary)] transition hover:bg-[var(--glass-bg-pill-hover)]"
+          className="flex w-full cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-left text-xs text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--glass-bg-pill-hover)] hover:text-[var(--text-primary)]"
           style={{ paddingLeft: 8 + depth * 12 }}
         >
-          {expanded ? <ChevronDown className="h-3 w-3 opacity-60" /> : <ChevronRight className="h-3 w-3 opacity-60" />}
-          <Folder className="h-3.5 w-3.5 text-[var(--warning)]" />
+          {expanded ? (
+            <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
+          ) : (
+            <ChevronRight className="h-3 w-3 shrink-0 opacity-60" />
+          )}
+          <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
           <span className="truncate">{node.name}</span>
         </button>
         {expanded &&
@@ -84,10 +93,10 @@ function TreeNode({
 
   return (
     <div
-      className={`group flex items-center justify-between rounded-lg pr-1.5 transition ${
+      className={`group flex items-center justify-between rounded-lg pr-1.5 transition-colors duration-150 ${
         isActive
-          ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] border border-[var(--accent)]/40'
-          : 'border border-transparent text-[var(--text-secondary)] hover:bg-[var(--glass-bg-pill-hover)]'
+          ? 'bg-[var(--glass-bg-active)] text-[var(--text-primary)]'
+          : 'text-[var(--text-secondary)] hover:bg-[var(--glass-bg-pill-hover)] hover:text-[var(--text-primary)]'
       }`}
     >
       <button
@@ -99,8 +108,8 @@ function TreeNode({
         <FileIcon name={node.name} />
         <span className="truncate">{node.name}</span>
         {isMain && (
-          <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-1.5 py-0.2 text-[9px] font-semibold text-[var(--accent)]">
-            主
+          <span className="shrink-0 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[9px] font-medium text-[var(--accent)]">
+            主入口
           </span>
         )}
       </button>
@@ -108,8 +117,8 @@ function TreeNode({
         <button
           type="button"
           onClick={() => onSetMainFile(node.path)}
-          title="设为主编译入口文件"
-          className="hidden cursor-pointer rounded p-1 text-[var(--text-muted)] hover:text-[var(--accent)] group-hover:flex"
+          title="设为主编译文件"
+          className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--text-muted)] opacity-0 transition-opacity duration-150 hover:text-[var(--accent)] group-hover:opacity-100"
         >
           <Play className="h-3 w-3" />
         </button>
@@ -119,9 +128,9 @@ function TreeNode({
 }
 
 const TEMPLATES: { id: TemplateId; title: string; sub: string }[] = [
-  { id: 'academic', title: '学术论文模板', sub: '摘要 / 公式 / 定理 / 表格' },
-  { id: 'math-notes', title: '数学物理笔记', sub: '高密度公式与矩阵推导' },
-  { id: 'chinese-xelatex', title: '中文排版示例', sub: 'xeCJK 中文混排' },
+  { id: 'academic', title: '学术论文', sub: '摘要 · 公式 · 定理 · 表格' },
+  { id: 'math-notes', title: '数学物理笔记', sub: '多行推导与矩阵排版' },
+  { id: 'chinese-xelatex', title: '中文排版', sub: 'xeCJK 中英混排' },
 ];
 
 export function WorkspaceSidebar({
@@ -154,13 +163,14 @@ export function WorkspaceSidebar({
     <AnimatePresence initial={false}>
       {open && (
         <motion.aside
-          initial={{ width: 0, opacity: 0, x: -16 }}
-          animate={{ width: 256, opacity: 1, x: 0 }}
-          exit={{ width: 0, opacity: 0, x: -16 }}
-          transition={{ type: 'spring', stiffness: 380, damping: 34 }}
-          className="liquid-glass mr-2.5 flex h-full shrink-0 flex-col overflow-hidden rounded-[20px]"
+          initial={{ width: 0, opacity: 0, x: -12 }}
+          animate={{ width: 252, opacity: 1, x: 0 }}
+          exit={{ width: 0, opacity: 0, x: -12 }}
+          transition={MOTION_TOKENS.sidebar}
+          className="glass-content-pane mr-2.5 flex h-full shrink-0 flex-col overflow-hidden rounded-[18px]"
         >
-          <div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--divider)] px-3">
+          {/* Workspace Header */}
+          <div className="flex h-10 shrink-0 items-center justify-between border-b border-[var(--divider)] px-3">
             <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
               {workspace?.name || '工作区'}
             </span>
@@ -169,7 +179,8 @@ export function WorkspaceSidebar({
                 type="button"
                 onClick={() => setCreating((v) => !v)}
                 title="新建文件"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[var(--glass-bg-pill-hover)] hover:text-[var(--text-primary)]"
+                aria-label="新建文件"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--glass-bg-pill-hover)] hover:text-[var(--text-primary)]"
               >
                 <FilePlus className="h-3.5 w-3.5" />
               </button>
@@ -177,27 +188,29 @@ export function WorkspaceSidebar({
                 type="button"
                 onClick={onOpenFolder}
                 title="打开文件夹"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[var(--glass-bg-pill-hover)] hover:text-[var(--text-primary)]"
+                aria-label="打开文件夹"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--glass-bg-pill-hover)] hover:text-[var(--text-primary)]"
               >
                 <FolderOpen className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
 
+          {/* Open File / Project Actions */}
           <div className="flex gap-1.5 px-2.5 pt-2.5">
             <button
               type="button"
               onClick={onOpenFile}
-              className="flex-1 cursor-pointer rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+              className="flex-1 cursor-pointer rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--glass-border-strong)] hover:text-[var(--text-primary)]"
             >
               打开文件
             </button>
             <button
               type="button"
               onClick={onOpenFolder}
-              className="flex-1 cursor-pointer rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+              className="flex-1 cursor-pointer rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--glass-border-strong)] hover:text-[var(--text-primary)]"
             >
-              打开项目
+              打开文件夹
             </button>
           </div>
 
@@ -220,35 +233,37 @@ export function WorkspaceSidebar({
 
           {/* File Tree */}
           <div className="flex-1 overflow-y-auto px-2 py-2.5">
-            <div className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              文件列表
+            <div className="mb-1.5 px-2 text-[10.5px] font-medium text-[var(--text-muted)]">
+              文件
             </div>
-            {workspace?.files.map((node) => (
-              <TreeNode
-                key={node.path}
-                node={node}
-                depth={0}
-                activeFile={activeFile}
-                mainFile={workspace.mainFile}
-                onSelectFile={onSelectFile}
-                onSetMainFile={onSetMainFile}
-              />
-            ))}
+            <div className="space-y-0.5">
+              {workspace?.files.map((node) => (
+                <TreeNode
+                  key={node.path}
+                  node={node}
+                  depth={0}
+                  activeFile={activeFile}
+                  mainFile={workspace.mainFile}
+                  onSelectFile={onSelectFile}
+                  onSetMainFile={onSetMainFile}
+                />
+              ))}
+            </div>
           </div>
 
           {/* Starter Templates */}
           <div className="border-t border-[var(--divider)] p-2.5">
-            <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              <Sparkles className="h-3 w-3 text-[var(--accent)]" />
-              <span>内置模板</span>
+            <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[10.5px] font-medium text-[var(--text-muted)]">
+              <FileStack className="h-3 w-3" />
+              <span>模板</span>
             </div>
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {TEMPLATES.map((t) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => onApplyTemplate(t.id)}
-                  className="w-full cursor-pointer rounded-xl border border-transparent px-2.5 py-1.5 text-left transition hover:border-[var(--glass-border)] hover:bg-[var(--glass-bg-pill-hover)]"
+                  className="w-full cursor-pointer rounded-xl px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-[var(--glass-bg-pill-hover)]"
                 >
                   <div className="text-xs font-medium text-[var(--text-primary)]">{t.title}</div>
                   <div className="text-[10px] text-[var(--text-muted)]">{t.sub}</div>

@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Minimize2, Terminal, AlertTriangle, XCircle } from 'lucide-react';
+import { Minimize2 } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
   type AppSettings,
+  type BackgroundPresetId,
+  type CompileUiPhase,
   type DiagnosticItem,
   type EngineId,
   type EngineStatus,
@@ -12,8 +14,10 @@ import {
   type TemplateId,
   type WorkspaceInfo,
 } from '../shared/types';
+import { BACKGROUND_PRESETS, MOTION_TOKENS } from './styles/tokens';
 import { AuroraBackground } from './components/glass/AuroraBackground';
-import { LiquidGlassFilters } from './components/glass/LiquidGlassFilters';
+import { GlassButton } from './components/glass/GlassButton';
+import { LiquidGlassProvider } from './components/glass/LiquidGlassFilters';
 import { SyncBeamOverlay, type SyncBeamEvent } from './components/glass/SyncBeamOverlay';
 import { LatexEditor, type LatexEditorHandle } from './components/editor/LatexEditor';
 import { DisplaySettingsDrawer } from './components/editor/DisplaySettingsDrawer';
@@ -35,10 +39,12 @@ export function App() {
   const [installProgress, setInstallProgress] = useState<InstallProgress | null>(null);
 
   const [isCompiling, setIsCompiling] = useState(false);
+  const [compilePhase, setCompilePhase] = useState<CompileUiPhase>('uncompiled');
   const [compileMessage, setCompileMessage] = useState('');
   const [lastDurationMs, setLastDurationMs] = useState<number | null>(null);
   const [pdfData, setPdfData] = useState<Uint8Array | null>(null);
   const [pdfPath, setPdfPath] = useState<string | null>(null);
+  const [pdfLoadError, setPdfLoadError] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<DiagnosticItem[]>([]);
   const [compileLog, setCompileLog] = useState('');
 
@@ -53,10 +59,18 @@ export function App() {
 
   const editorRef = useRef<LatexEditorHandle | null>(null);
   const previewRef = useRef<PdfPreviewHandle | null>(null);
+  const displayBtnRef = useRef<HTMLButtonElement | null>(null);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const autoCompileTimerRef = useRef<number | null>(null);
   const beamIdRef = useRef(0);
   const beamTimerRef = useRef<number | null>(null);
+  const compileRunIdRef = useRef(0);
+  const isCompilingRef = useRef(false);
+  const lastCompileOutcomeRef = useRef<{ hasError: boolean; hasWarning: boolean }>({
+    hasError: false,
+    hasWarning: false,
+  });
+
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const workspaceRef = useRef(workspace);
@@ -73,6 +87,34 @@ export function App() {
     document.documentElement.setAttribute('data-theme', settings.theme);
   }, [settings.theme]);
 
+  // Sync reactive glass & ambient CSS variables onto documentElement
+  useEffect(() => {
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--glass-opacity', String(settings.glassOpacity));
+    rootStyle.setProperty('--glass-blur', `${settings.glassBlur}px`);
+    rootStyle.setProperty('--glass-refraction', String(settings.glassRefraction));
+    rootStyle.setProperty('--bg-brightness', String(settings.backgroundBrightness));
+    rootStyle.setProperty('--bg-saturation', String(settings.backgroundSaturation));
+  }, [
+    settings.glassOpacity,
+    settings.glassBlur,
+    settings.glassRefraction,
+    settings.backgroundBrightness,
+    settings.backgroundSaturation,
+  ]);
+
+  // Keyboard shortcut: Ctrl+` toggles diagnostics/log drawer
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === '`') {
+        e.preventDefault();
+        setDiagnosticsOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
@@ -82,7 +124,11 @@ export function App() {
   }, []);
 
   const fireBeam = useCallback(
-    (from: { x: number; y: number } | null, to: { x: number; y: number } | null, direction: 'pdf-to-code' | 'code-to-pdf') => {
+    (
+      from: { x: number; y: number } | null,
+      to: { x: number; y: number } | null,
+      direction: 'pdf-to-code' | 'code-to-pdf'
+    ) => {
       if (!from || !to) return;
       const id = ++beamIdRef.current;
       setSyncBeam({ id, from, to, direction });
@@ -94,59 +140,147 @@ export function App() {
     []
   );
 
-  const runCompile = useCallback(async (wsOverride?: WorkspaceInfo, overrideEngine?: EngineId, overridePath?: string) => {
-    const ws = wsOverride ?? workspaceRef.current;
-    if (!ws || !ws.mainFile) return;
+  const resetCompileState = useCallback(() => {
+    compileRunIdRef.current += 1;
+    isCompilingRef.current = false;
+    lastCompileOutcomeRef.current = { hasError: false, hasWarning: false };
+    setIsCompiling(false);
+    setCompilePhase('uncompiled');
+    setCompileMessage('');
+    setLastDurationMs(null);
+    setPdfData(null);
+    setPdfPath(null);
+    setPdfLoadError(null);
+    setDiagnostics([]);
+    setCompileLog('');
+  }, []);
 
-    // Persist dirty files before compiling
-    const contents = fileContentsRef.current;
-    for (const [fPath, text] of Object.entries(contents)) {
+  const runCompile = useCallback(
+    async (wsOverride?: WorkspaceInfo, overrideEngine?: EngineId, overridePath?: string) => {
+      const ws = wsOverride ?? workspaceRef.current;
+      if (!ws || !ws.mainFile) return;
+
+      const runId = ++compileRunIdRef.current;
+
+      // Persist open file buffers before compiling
+      const contents = fileContentsRef.current;
+      for (const [fPath, text] of Object.entries(contents)) {
+        try {
+          await window.prismtex.fs.writeFile(fPath, text);
+        } catch {
+          // ignore
+        }
+      }
+      if (runId !== compileRunIdRef.current) return;
+      setDirtyFiles(new Set());
+
+      isCompilingRef.current = true;
+      setIsCompiling(true);
+      setCompilePhase('compiling');
+      setPdfLoadError(null);
+      setCompileMessage('正在编译');
+
       try {
-        await window.prismtex.fs.writeFile(fPath, text);
-      } catch {
-        // ignore
-      }
-    }
-    setDirtyFiles(new Set());
+        const s = settingsRef.current;
+        const res = await window.prismtex.latex.compile({
+          projectRoot: ws.rootPath,
+          mainFile: ws.mainFile,
+          engine: overrideEngine ?? s.engine,
+          customPath: overridePath ?? s.customEnginePath,
+        });
 
-    setIsCompiling(true);
-    setCompileMessage('实时编译中…');
-    try {
-      const s = settingsRef.current;
-      const res = await window.prismtex.latex.compile({
-        projectRoot: ws.rootPath,
-        mainFile: ws.mainFile,
-        engine: overrideEngine ?? s.engine,
-        customPath: overridePath ?? s.customEnginePath,
-      });
-      if (res.cancelled) return;
+        // Ignore stale or superseded compile responses
+        if (runId !== compileRunIdRef.current || res.cancelled) return;
 
-      setLastDurationMs(res.durationMs);
-      setDiagnostics(res.diagnostics);
-      setCompileLog(res.log);
-      if (res.pdfPath) setPdfPath(res.pdfPath);
-      if (res.pdfData && res.pdfData.length > 0) {
-        setPdfData(res.pdfData);
-      }
-      if (!res.success && res.errorMessage && res.diagnostics.length === 0) {
+        isCompilingRef.current = false;
+        setIsCompiling(false);
+        setCompileMessage('');
+        setLastDurationMs(res.durationMs);
+        setCompileLog(res.log);
+        if (res.pdfPath) setPdfPath(res.pdfPath);
+
+        const nextDiagnostics: DiagnosticItem[] =
+          !res.success && res.errorMessage && res.diagnostics.length === 0
+            ? [
+                {
+                  id: 'compile-err',
+                  severity: 'error',
+                  file: ws.mainFile,
+                  line: 1,
+                  message: res.errorMessage,
+                  raw: res.errorMessage,
+                },
+              ]
+            : res.diagnostics;
+
+        setDiagnostics(nextDiagnostics);
+
+        const hasError = !res.success || nextDiagnostics.some((d) => d.severity === 'error');
+        const hasWarning = nextDiagnostics.some((d) => d.severity === 'warning');
+        lastCompileOutcomeRef.current = { hasError, hasWarning };
+
+        if (res.success && res.pdfData && res.pdfData.length > 0) {
+          setCompilePhase('loading-pdf');
+          setPdfData(res.pdfData);
+        } else if (!res.success) {
+          setCompilePhase('compile-error');
+        } else {
+          setCompilePhase(hasWarning ? 'warning' : 'success');
+        }
+      } catch (err: unknown) {
+        if (runId !== compileRunIdRef.current) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        isCompilingRef.current = false;
+        setIsCompiling(false);
+        setCompileMessage('');
+        setCompileLog(msg);
+        lastCompileOutcomeRef.current = { hasError: true, hasWarning: false };
+        setCompilePhase('compile-error');
         setDiagnostics([
           {
-            id: 'compile-err',
+            id: 'compile-exception',
             severity: 'error',
             file: ws.mainFile,
             line: 1,
-            message: res.errorMessage,
-            raw: res.errorMessage,
+            message: msg,
+            raw: msg,
           },
         ]);
       }
-    } catch (err: any) {
-      setCompileLog(err?.message || String(err));
-    } finally {
-      setIsCompiling(false);
-      setCompileMessage('');
-    }
-  }, []);
+    },
+    []
+  );
+
+  const handlePdfLoadStateChange = useCallback(
+    (state: 'idle' | 'loading' | 'loaded' | 'error', errorMsg?: string) => {
+      if (state === 'loading') {
+        setPdfLoadError(null);
+        if (!isCompilingRef.current) {
+          setCompilePhase('loading-pdf');
+        }
+        return;
+      }
+
+      if (state === 'loaded') {
+        setPdfLoadError(null);
+        if (!isCompilingRef.current) {
+          const { hasError, hasWarning } = lastCompileOutcomeRef.current;
+          setCompilePhase(hasError ? 'compile-error' : hasWarning ? 'warning' : 'success');
+        }
+        return;
+      }
+
+      if (state === 'error') {
+        const msg = errorMsg || 'PDF 解析失败';
+        setPdfLoadError(msg);
+        if (!isCompilingRef.current) {
+          setCompilePhase('pdf-load-error');
+        }
+        return;
+      }
+    },
+    []
+  );
 
   // Boot: load settings, detect engines, open demo workspace, compile once
   useEffect(() => {
@@ -154,12 +288,14 @@ export function App() {
 
     const unsubMax = window.prismtex.window.onMaximizeChange(setIsMaximized);
     const unsubCompile = window.prismtex.latex.onCompileStatus((msg) => {
-      if (msg.message) setCompileMessage(msg.message);
+      if (msg.message && isCompilingRef.current) {
+        setCompileMessage(msg.message);
+      }
     });
     const unsubInstall = window.prismtex.engine.onInstallProgress((p) => {
       setInstallProgress(p);
       if (p.stage === 'done') {
-        setTimeout(() => setInstallProgress(null), 2600);
+        setTimeout(() => setInstallProgress(null), 2400);
       }
     });
 
@@ -207,7 +343,9 @@ export function App() {
         return;
       }
     }
-    setOpenTabs((prev) => (prev.some((p) => p.toLowerCase() === filePath.toLowerCase()) ? prev : [...prev, filePath]));
+    setOpenTabs((prev) =>
+      prev.some((p) => p.toLowerCase() === filePath.toLowerCase()) ? prev : [...prev, filePath]
+    );
     setActiveFile(filePath);
   }, []);
 
@@ -294,6 +432,7 @@ export function App() {
   const handleOpenFolder = useCallback(async () => {
     const ws = await window.prismtex.fs.openFolder();
     if (!ws) return;
+    resetCompileState();
     setWorkspace(ws);
     workspaceRef.current = ws;
     const text = await window.prismtex.fs.readFile(ws.mainFile);
@@ -302,11 +441,12 @@ export function App() {
     setActiveFile(ws.mainFile);
     setDirtyFiles(new Set());
     if (engineStatus?.activeEngine) runCompile(ws);
-  }, [engineStatus?.activeEngine, runCompile]);
+  }, [engineStatus?.activeEngine, resetCompileState, runCompile]);
 
   const handleOpenFile = useCallback(async () => {
     const res = await window.prismtex.fs.openFile();
     if (!res) return;
+    resetCompileState();
     setWorkspace(res.workspace);
     workspaceRef.current = res.workspace;
     const text = await window.prismtex.fs.readFile(res.filePath);
@@ -315,7 +455,7 @@ export function App() {
     setActiveFile(res.filePath);
     setDirtyFiles(new Set());
     if (engineStatus?.activeEngine) runCompile(res.workspace);
-  }, [engineStatus?.activeEngine, runCompile]);
+  }, [engineStatus?.activeEngine, resetCompileState, runCompile]);
 
   const handleCreateFile = useCallback(
     async (name: string) => {
@@ -333,6 +473,7 @@ export function App() {
     async (id: TemplateId) => {
       const ws = await window.prismtex.fs.applyTemplate(id);
       const text = await window.prismtex.fs.readFile(ws.mainFile);
+      resetCompileState();
       setWorkspace(ws);
       workspaceRef.current = ws;
       setFileContents({ [ws.mainFile]: text });
@@ -341,7 +482,7 @@ export function App() {
       setDirtyFiles(new Set());
       if (engineStatus?.activeEngine) runCompile(ws);
     },
-    [engineStatus?.activeEngine, runCompile]
+    [engineStatus?.activeEngine, resetCompileState, runCompile]
   );
 
   const handleInstallTectonic = useCallback(async () => {
@@ -356,9 +497,23 @@ export function App() {
 
   const handleExportPdf = useCallback(async () => {
     if (!pdfPath) return;
-    const name = workspace?.mainFile.split(/[\\/]/).pop()?.replace(/\.tex$/i, '.pdf') || 'document.pdf';
+    const name =
+      workspace?.mainFile.split(/[\\/]/).pop()?.replace(/\.tex$/i, '.pdf') || 'document.pdf';
     await window.prismtex.fs.exportPdf(pdfPath, name);
   }, [pdfPath, workspace]);
+
+  const handleToggleTheme = useCallback(() => {
+    const nextTheme = settings.theme === 'dark' ? 'light' : 'dark';
+    const nextPresetId: BackgroundPresetId = nextTheme === 'dark' ? 'obsidian' : 'arctic';
+    const nextPreset = BACKGROUND_PRESETS[nextPresetId];
+    updateSettings({
+      theme: nextTheme,
+      editorTheme: nextTheme === 'dark' ? 'obsidian-glass' : 'glacier-light',
+      backgroundPreset: nextPresetId,
+      solidColor: nextPreset.solid,
+      auroraColors: [...nextPreset.aurora],
+    });
+  }, [settings.theme, updateSettings]);
 
   // Split pane dragging
   const startSplitDrag = (e: React.MouseEvent) => {
@@ -383,262 +538,239 @@ export function App() {
   const warningCount = diagnostics.filter((d) => d.severity === 'warning').length;
 
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-base)] text-[var(--text-primary)]">
-      {/* SVG optical refraction filter definitions */}
-      <LiquidGlassFilters />
+    <LiquidGlassProvider
+      refraction={settings.glassRefraction}
+      blur={settings.glassBlur}
+      opacity={settings.glassOpacity}
+    >
+      <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-base)] text-[var(--text-primary)]">
+        {/* Ambient / WebGL Aurora / Gradient / Solid Background */}
+        <AuroraBackground
+          theme={settings.theme}
+          backgroundType={settings.backgroundType}
+          preset={settings.backgroundPreset}
+          solidColor={settings.solidColor}
+          auroraColors={settings.auroraColors}
+          auroraSpeed={settings.auroraSpeed}
+          brightness={settings.backgroundBrightness}
+          saturation={settings.backgroundSaturation}
+          quietMode={settings.quietMode}
+          focusDimmed={settings.displayMode === 'focus' || settings.displayMode === 'zen'}
+        />
 
-      {/* WebGL Fluid Aurora / Quiet Ambient background */}
-      <AuroraBackground
-        theme={settings.theme}
-        quietMode={settings.quietMode}
-        focusDimmed={settings.displayMode === 'focus' || settings.displayMode === 'zen'}
-      />
+        {/* SyncTeX Cross-Pane Light Beam overlay */}
+        <SyncBeamOverlay beam={syncBeam} />
 
-      {/* SyncTeX Cross-Pane Light Beam overlay */}
-      <SyncBeamOverlay beam={syncBeam} />
-
-      {/* Titlebar (smoothly hidden in Zen Mode) */}
-      <AnimatePresence initial={false}>
-        {!isZen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 48, opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            className="relative z-30 shrink-0"
-          >
-            <TitleBar
-              workspaceName={workspace?.name || 'PrismTeX'}
-              openTabs={openTabs}
-              activeFile={activeFile}
-              dirtyFiles={dirtyFiles}
-              sidebarOpen={sidebarOpen}
-              isMaximized={isMaximized}
-              layoutMode={layoutMode}
-              settings={settings}
-              hasEngine={Boolean(engineStatus?.activeEngine)}
-              engineId={engineStatus?.activeEngine ?? null}
-              isCompiling={isCompiling}
-              compileMessage={compileMessage}
-              lastDurationMs={lastDurationMs}
-              errorCount={errorCount}
-              warningCount={warningCount}
-              installProgress={installProgress}
-              onToggleSidebar={() => setSidebarOpen((v) => !v)}
-              onSelectTab={setActiveFile}
-              onCloseTab={(tab) => {
-                setOpenTabs((prev) => {
-                  const next = prev.filter((t) => t !== tab);
-                  if (activeFile === tab && next.length > 0) setActiveFile(next[next.length - 1]);
-                  return next;
-                });
-              }}
-              onLayoutChange={setLayoutMode}
-              onToggleSyncMode={() => updateSettings({ syncMode: !settings.syncMode })}
-              onForwardSync={() => handleForwardSync()}
-              onToggleAutoCompile={() => updateSettings({ autoCompile: !settings.autoCompile })}
-              onCompileNow={() => runCompile()}
-              onToggleDisplaySettings={() => setDisplayDrawerOpen((v) => !v)}
-              onToggleTheme={() => {
-                const nextTheme = settings.theme === 'dark' ? 'light' : 'dark';
-                updateSettings({
-                  theme: nextTheme,
-                  editorTheme: nextTheme === 'dark' ? 'obsidian-glass' : 'glacier-light',
-                });
-              }}
-              onOpenEngineModal={() => setEngineModalOpen(true)}
-              onClickDiagnostics={() => setDiagnosticsOpen((v) => !v)}
-              onMinimize={() => window.prismtex.window.minimize()}
-              onMaximize={() => window.prismtex.window.maximize().then(setIsMaximized)}
-              onClose={() => window.prismtex.window.close()}
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Zen mode exit floating pill */}
-      {isZen && (
-        <button
-          type="button"
-          onClick={() => updateSettings({ displayMode: 'standard' })}
-          className="liquid-glass-pill fixed right-4 top-3 z-[70] flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] opacity-60 transition hover:opacity-100"
-        >
-          <Minimize2 className="h-3.5 w-3.5 text-[var(--accent)]" />
-          <span>退出极简模式</span>
-        </button>
-      )}
-
-      {/* Main Content Shell */}
-      <main className="relative z-10 flex min-h-0 flex-1 flex-col px-2.5 pb-2.5 pt-1">
-        <div className="flex min-h-0 flex-1">
-          <WorkspaceSidebar
-            open={sidebarOpen && !isZen}
-            workspace={workspace}
-            activeFile={activeFile}
-            onOpenFolder={handleOpenFolder}
-            onOpenFile={handleOpenFile}
-            onSelectFile={openWorkspaceFile}
-            onSetMainFile={(p) => {
-              if (!workspace) return;
-              const nextWs = { ...workspace, mainFile: p };
-              setWorkspace(nextWs);
-              workspaceRef.current = nextWs;
-              if (engineStatus?.activeEngine) runCompile(nextWs);
-            }}
-            onCreateFile={handleCreateFile}
-            onApplyTemplate={handleApplyTemplate}
-          />
-
-          {/* Resizable Split Panes */}
-          <div ref={splitContainerRef} className="flex min-w-0 flex-1">
-            {/* Code Editor Pane */}
-            {layoutMode !== 'preview' && (
-              <div
-                className="liquid-glass relative flex min-w-0 flex-col overflow-hidden rounded-[20px]"
-                style={{
-                  width: layoutMode === 'editor' ? '100%' : `${splitRatio * 100}%`,
-                  background: 'var(--glass-bg-editor)',
+        {/* Titlebar (smoothly hidden in Zen Mode) */}
+        <AnimatePresence initial={false}>
+          {!isZen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 48, opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={MOTION_TOKENS.layout}
+              className="relative z-30 shrink-0"
+            >
+              <TitleBar
+                workspaceName={workspace?.name || 'PrismTeX'}
+                openTabs={openTabs}
+                activeFile={activeFile}
+                dirtyFiles={dirtyFiles}
+                sidebarOpen={sidebarOpen}
+                displaySettingsOpen={displayDrawerOpen}
+                displayBtnRef={displayBtnRef}
+                isMaximized={isMaximized}
+                layoutMode={layoutMode}
+                settings={settings}
+                hasEngine={Boolean(engineStatus?.activeEngine)}
+                engineId={engineStatus?.activeEngine ?? null}
+                compilePhase={compilePhase}
+                isCompiling={isCompiling}
+                compileMessage={compileMessage}
+                lastDurationMs={lastDurationMs}
+                errorCount={errorCount}
+                warningCount={warningCount}
+                installProgress={installProgress}
+                onToggleSidebar={() => setSidebarOpen((v) => !v)}
+                onSelectTab={setActiveFile}
+                onCloseTab={(tab) => {
+                  setOpenTabs((prev) => {
+                    const next = prev.filter((t) => t !== tab);
+                    if (activeFile === tab && next.length > 0) {
+                      setActiveFile(next[next.length - 1]);
+                    }
+                    return next;
+                  });
                 }}
-              >
-                {!isZen && (
-                  <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--divider)] px-3.5 text-[11px] text-[var(--text-muted)]">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono-jb text-[var(--text-secondary)]">JetBrains Mono</span>
-                      <span>·</span>
-                      <span>
-                        {settings.displayMode === 'focus'
-                          ? '聚焦模式'
-                          : settings.displayMode === 'standard'
-                            ? '标准模式'
-                            : '极简模式'}
-                      </span>
-                      {settings.katexPreview && (
-                        <>
-                          <span>·</span>
-                          <span className="text-[var(--accent)]">KaTeX</span>
-                        </>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setDiagnosticsOpen((v) => !v)}
-                      className="flex cursor-pointer items-center gap-2 rounded-full px-2 py-0.5 transition hover:bg-[var(--glass-bg-pill-hover)]"
-                    >
-                      {errorCount > 0 ? (
-                        <span className="flex items-center gap-1 text-[var(--danger)]">
-                          <XCircle className="h-3 w-3" /> {errorCount}
-                        </span>
-                      ) : warningCount > 0 ? (
-                        <span className="flex items-center gap-1 text-[var(--warning)]">
-                          <AlertTriangle className="h-3 w-3" /> {warningCount}
-                        </span>
-                      ) : (
-                        <span className="flex items-center gap-1">
-                          <Terminal className="h-3 w-3" /> 日志
-                        </span>
-                      )}
-                    </button>
-                  </div>
-                )}
+                onLayoutChange={setLayoutMode}
+                onToggleSyncMode={() => updateSettings({ syncMode: !settings.syncMode })}
+                onForwardSync={() => handleForwardSync()}
+                onToggleAutoCompile={() => updateSettings({ autoCompile: !settings.autoCompile })}
+                onCompileNow={() => runCompile()}
+                onToggleDisplaySettings={() => setDisplayDrawerOpen((v) => !v)}
+                onToggleTheme={handleToggleTheme}
+                onOpenEngineModal={() => setEngineModalOpen(true)}
+                onClickDiagnostics={() => setDiagnosticsOpen((v) => !v)}
+                onMinimize={() => window.prismtex.window.minimize()}
+                onMaximize={() => window.prismtex.window.maximize().then(setIsMaximized)}
+                onClose={() => window.prismtex.window.close()}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-                <div className="min-h-0 flex-1 overflow-hidden">
-                  <LatexEditor
-                    ref={editorRef}
-                    value={fileContents[activeFile] ?? ''}
-                    filePath={activeFile}
-                    settings={settings}
-                    diagnostics={diagnostics}
-                    onChange={handleEditorChange}
-                    onSave={() => runCompile()}
-                    onForwardSync={handleForwardSync}
+        {/* Zen Mode Exit Pill */}
+        {isZen && (
+          <GlassButton
+            variant="pill"
+            size="sm"
+            onClick={() => updateSettings({ displayMode: 'standard' })}
+            className="fixed right-4 top-3 z-[70] opacity-70 hover:opacity-100"
+          >
+            <Minimize2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span>退出极简</span>
+          </GlassButton>
+        )}
+
+        {/* Main Content Shell */}
+        <main className="relative z-10 flex min-h-0 flex-1 flex-col px-2.5 pb-2.5 pt-1">
+          <div className="flex min-h-0 flex-1">
+            <WorkspaceSidebar
+              open={sidebarOpen && !isZen}
+              workspace={workspace}
+              activeFile={activeFile}
+              onOpenFolder={handleOpenFolder}
+              onOpenFile={handleOpenFile}
+              onSelectFile={openWorkspaceFile}
+              onSetMainFile={(p) => {
+                if (!workspace) return;
+                const nextWs = { ...workspace, mainFile: p };
+                setWorkspace(nextWs);
+                workspaceRef.current = nextWs;
+                if (engineStatus?.activeEngine) runCompile(nextWs);
+              }}
+              onCreateFile={handleCreateFile}
+              onApplyTemplate={handleApplyTemplate}
+            />
+
+            {/* Resizable Split Panes */}
+            <div ref={splitContainerRef} className="flex min-w-0 flex-1">
+              {/* Code Editor Pane (maximized space, Layer 2 content glass) */}
+              {layoutMode !== 'preview' && (
+                <div
+                  className="glass-content-pane relative flex min-w-0 flex-col overflow-hidden rounded-[18px]"
+                  style={{
+                    width: layoutMode === 'editor' ? '100%' : `${splitRatio * 100}%`,
+                    background: 'var(--glass-bg-editor)',
+                  }}
+                >
+                  <div className="min-h-0 flex-1 overflow-hidden">
+                    <LatexEditor
+                      ref={editorRef}
+                      value={fileContents[activeFile] ?? ''}
+                      filePath={activeFile}
+                      settings={settings}
+                      diagnostics={diagnostics}
+                      onChange={handleEditorChange}
+                      onSave={() => runCompile()}
+                      onForwardSync={handleForwardSync}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Split Handle */}
+              {layoutMode === 'split' && (
+                <div
+                  onMouseDown={startSplitDrag}
+                  onDoubleClick={() => setSplitRatio(0.5)}
+                  title="拖拽调整分栏比例（双击重置）"
+                  className="group relative flex w-2.5 shrink-0 cursor-col-resize items-center justify-center"
+                >
+                  <div className="h-12 w-[2.5px] rounded-full bg-[var(--glass-border-strong)] transition-all duration-200 group-hover:h-24 group-hover:bg-[var(--accent)]" />
+                </div>
+              )}
+
+              {/* PDF Preview Pane */}
+              {layoutMode !== 'editor' && (
+                <div
+                  className="min-w-0 flex-1"
+                  style={{
+                    width: layoutMode === 'preview' ? '100%' : `${(1 - splitRatio) * 100}%`,
+                  }}
+                >
+                  <PdfPreview
+                    ref={previewRef}
+                    pdfData={pdfData}
+                    compilePhase={compilePhase}
+                    pdfLoadError={pdfLoadError}
+                    onPdfLoadStateChange={handlePdfLoadStateChange}
+                    isCompiling={isCompiling}
+                    hasEngine={Boolean(engineStatus?.activeEngine)}
+                    syncMode={settings.syncMode}
+                    darkInvert={settings.pdfDarkInvert}
+                    onToggleDarkInvert={() =>
+                      updateSettings({ pdfDarkInvert: !settings.pdfDarkInvert })
+                    }
+                    onInverseSync={handleInverseSync}
+                    onExportPdf={handleExportPdf}
+                    onInstallEngine={handleInstallTectonic}
                   />
                 </div>
-              </div>
-            )}
-
-            {/* Liquid Glass Split Handle */}
-            {layoutMode === 'split' && (
-              <div
-                onMouseDown={startSplitDrag}
-                onDoubleClick={() => setSplitRatio(0.5)}
-                title="拖拽调整分栏比例（双击重置 50/50）"
-                className="group relative flex w-2.5 shrink-0 cursor-col-resize items-center justify-center"
-              >
-                <div className="h-14 w-[3px] rounded-full bg-[var(--glass-border-strong)] transition-all duration-200 group-hover:h-28 group-hover:bg-[var(--accent)] group-hover:shadow-[0_0_12px_var(--accent-glow)]" />
-              </div>
-            )}
-
-            {/* PDF Preview Pane */}
-            {layoutMode !== 'editor' && (
-              <div
-                className="min-w-0 flex-1"
-                style={{
-                  width: layoutMode === 'preview' ? '100%' : `${(1 - splitRatio) * 100}%`,
-                }}
-              >
-                <PdfPreview
-                  ref={previewRef}
-                  pdfData={pdfData}
-                  isCompiling={isCompiling}
-                  hasEngine={Boolean(engineStatus?.activeEngine)}
-                  syncMode={settings.syncMode}
-                  darkInvert={settings.pdfDarkInvert}
-                  onToggleDarkInvert={() => updateSettings({ pdfDarkInvert: !settings.pdfDarkInvert })}
-                  onToggleSyncMode={() => updateSettings({ syncMode: !settings.syncMode })}
-                  onInverseSync={handleInverseSync}
-                  onExportPdf={handleExportPdf}
-                  onInstallEngine={handleInstallTectonic}
-                />
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        </div>
 
-        {/* Collapsible Bottom Diagnostics Drawer */}
-        <DiagnosticsBar
-          open={diagnosticsOpen && !isZen}
-          diagnostics={diagnostics}
-          log={compileLog}
-          onJumpToDiagnostic={handleJumpToDiagnostic}
-          onClose={() => setDiagnosticsOpen(false)}
+          {/* Collapsible Bottom Diagnostics Drawer */}
+          <DiagnosticsBar
+            open={diagnosticsOpen && !isZen}
+            diagnostics={diagnostics}
+            log={compileLog}
+            onJumpToDiagnostic={handleJumpToDiagnostic}
+            onClose={() => setDiagnosticsOpen(false)}
+          />
+        </main>
+
+        {/* Portal Floating Display Settings Popover */}
+        <DisplaySettingsDrawer
+          open={displayDrawerOpen}
+          anchorRef={displayBtnRef}
+          settings={settings}
+          onUpdate={updateSettings}
+          onClose={() => setDisplayDrawerOpen(false)}
         />
-      </main>
 
-      {/* Floating Display Settings Drawer */}
-      <DisplaySettingsDrawer
-        open={displayDrawerOpen}
-        settings={settings}
-        onUpdate={updateSettings}
-        onClose={() => setDisplayDrawerOpen(false)}
-      />
-
-      {/* Engine Setup Modal */}
-      <EngineSetupModal
-        open={engineModalOpen}
-        status={engineStatus}
-        configuredEngine={settings.engine}
-        customPath={settings.customEnginePath}
-        installProgress={installProgress}
-        onRefresh={async () => setEngineStatus(await window.prismtex.engine.detect(settings.customEnginePath))}
-        onSelectEngine={async (eng) => {
-          updateSettings({ engine: eng });
-          const nextStatus = await window.prismtex.engine.detect(settings.customEnginePath);
-          setEngineStatus({ ...nextStatus, configuredEngine: eng });
-        }}
-        onPickCustomPath={async () => {
-          const picked = await window.prismtex.fs.pickExecutable();
-          if (!picked) return;
-          updateSettings({ customEnginePath: picked });
-          setEngineStatus(await window.prismtex.engine.detect(picked));
-        }}
-        onClearCustomPath={async () => {
-          updateSettings({ customEnginePath: '' });
-          setEngineStatus(await window.prismtex.engine.detect(''));
-        }}
-        onInstallTectonic={handleInstallTectonic}
-        onClose={() => setEngineModalOpen(false)}
-      />
-    </div>
+        {/* Portal Engine Setup Modal */}
+        <EngineSetupModal
+          open={engineModalOpen}
+          status={engineStatus}
+          configuredEngine={settings.engine}
+          customPath={settings.customEnginePath}
+          installProgress={installProgress}
+          onRefresh={async () =>
+            setEngineStatus(await window.prismtex.engine.detect(settings.customEnginePath))
+          }
+          onSelectEngine={async (eng) => {
+            updateSettings({ engine: eng });
+            const nextStatus = await window.prismtex.engine.detect(settings.customEnginePath);
+            setEngineStatus({ ...nextStatus, configuredEngine: eng });
+          }}
+          onPickCustomPath={async () => {
+            const picked = await window.prismtex.fs.pickExecutable();
+            if (!picked) return;
+            updateSettings({ customEnginePath: picked });
+            setEngineStatus(await window.prismtex.engine.detect(picked));
+          }}
+          onClearCustomPath={async () => {
+            updateSettings({ customEnginePath: '' });
+            setEngineStatus(await window.prismtex.engine.detect(''));
+          }}
+          onInstallTectonic={handleInstallTectonic}
+          onClose={() => setEngineModalOpen(false)}
+        />
+      </div>
+    </LiquidGlassProvider>
   );
 }
+
 export default App;
