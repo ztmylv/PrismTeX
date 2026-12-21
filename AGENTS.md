@@ -5,12 +5,12 @@
 
 ## 1. Project Overview
 
-**PrismTeX** is a standalone desktop LaTeX editor and real-time PDF previewer featuring an Apple-inspired **Liquid Glass** UI, WebGL aurora shader background, smooth spring physics animations, and zero-external-CLI **SyncTeX** bidirectional navigation.
+**PrismTeX** is a standalone desktop LaTeX editor and real-time PDF previewer featuring an Apple macOS Tahoe / visionOS inspired **Liquid Glass** UI, customizable ambient background engine (WebGL aurora / static gradient / solid), refined spring physics animations, and zero-external-CLI **SyncTeX** bidirectional navigation.
 
 - **Stack**: Electron 36 + React 19 + TypeScript 5.8 + Vite 6 + Tailwind CSS v4
-- **Editor**: CodeMirror 6 + offline-bundled `@fontsource/jetbrains-mono` + KaTeX inline/hover math preview
-- **PDF Viewer**: `pdfjs-dist` v5 continuous high-DPI viewer with selectable text layer
-- **Motion & UI**: `motion` (`motion/react`), `lucide-react`, custom SVG displacement Liquid Glass filters, WebGL GLSL aurora background
+- **Editor**: CodeMirror 6 + offline-bundled `@fontsource/jetbrains-mono` & `@fontsource/inter` + true leading-whitespace indent guides + Typora-style 5-mode KaTeX math preview
+- **PDF Viewer**: `pdfjs-dist` v5 (`legacy` build & worker for Electron 36 / Chromium 136 compatibility) continuous high-DPI viewer with selectable text layer and 7-state compile/PDF lifecycle
+- **Motion & UI**: `motion` (`motion/react`), `lucide-react`, quantized per-size SVG displacement Liquid Glass filters, WebGL GLSL aurora / gradient / solid background engine
 - **OS Target**: Windows (PowerShell 5.1 shell environment — avoid `&&`/`||`, use `;` and check `$LASTEXITCODE`)
 
 ---
@@ -19,7 +19,7 @@
 
 ```text
 shared/
-  types.ts                      # Single source of truth for IPC contracts, EngineId, AppSettings, DEFAULT_SETTINGS, PrismTexApi
+  types.ts                      # Single source of truth for IPC contracts, EngineId, CompileUiPhase, BackgroundType, BackgroundPresetId, MathPreviewMode, AppSettings, DEFAULT_SETTINGS, PrismTexApi
 
 electron/                       # Bundled to dist-electron/*.cjs via esbuild
   main.ts                       # Frameless BrowserWindow & IPC handler registration
@@ -27,36 +27,42 @@ electron/                       # Bundled to dist-electron/*.cjs via esbuild
   compiler.ts                   # Multi-engine detection, managed Tectonic downloader, compile runner, SyncTeX cache
   synctex.ts                    # Pure TypeScript .synctex.gz / .synctex parser (forward & inverse sync)
   logParser.ts                  # Parses Tectonic, -file-line-error, classic TeX `!`, and box/LaTeX warnings
-  fsManager.ts                  # Demo workspace, open folder/file dialogs, file tree, templates, PDF export, settings persistence
+  fsManager.ts                  # Demo workspace, open folder/file dialogs, file tree, templates, PDF export, backward-compatible settings persistence
   templates.ts                  # Built-in starter templates (academic, math-notes, chinese-xelatex)
 
 src/
-  styles/index.css              # Fonts, KaTeX CSS, Tailwind v4, dual-theme CSS variables, glass & beam keyframes
+  styles/
+    tokens.ts                   # 8 curated BackgroundPresets (BACKGROUND_PRESETS / BACKGROUND_PRESET_ORDER) & MOTION_TOKENS
+    index.css                   # Fonts, KaTeX CSS, Tailwind v4, dual-theme CSS variables, @layer components glass surfaces & keyframes
   types/global.d.ts             # Window.prismtex ambient typing
+  vite-env.d.ts                 # Vite client & legacy pdfjs-dist module typings
   components/
     glass/
-      LiquidGlassFilters.tsx    # Offscreen canvas bevel displacement map + SVG <filter id="liquid-glass-refract">
-      LiquidGlass.tsx           # Reusable glass surface wrapper with pointer-tracking specular sheen (--mx/--my)
-      AuroraBackground.tsx      # WebGL GLSL fluid aurora shader (dark/light palettes, quietMode, focusDimmed throttling)
-      BorderBeam.tsx            # Conic-gradient iridescent border sweep shown while compiling
-      MagneticButton.tsx        # Spring magnetic button using motion/react
+      LiquidGlassFilters.tsx    # Quantized (16px buckets, <=32 cache) offscreen-canvas bevel displacement SVG <filter id="lg-..."> registry & LiquidGlassProvider
+      LiquidGlass.tsx           # 3-layer glass surface wrapper (content / control / floating / pill / island) applying inline backdropFilter & Fresnel rims
+      AuroraBackground.tsx      # Ambient canvas supporting 'aurora' (WebGL GLSL), 'gradient' (static CSS), and 'solid' (zero GPU loop) + brightness/saturation
+      GlassButton.tsx           # Drift-free tactile Liquid Glass button (replaces MagneticButton; stable hit area, pointer sheen, 0.98 press)
+      MagneticButton.tsx        # Backward-compatible re-export shim of GlassButton
+      PrismLogo.tsx             # Minimal geometric monochrome prism SVG mark + Inter wordmark
+      BorderBeam.tsx            # Restrained optical edge shimmer shown while compiling
       SyncBeamOverlay.tsx       # Cross-pane Bezier light beam + endpoint liquid ripples for SyncTeX jumps
-      DynamicStatusIsland.tsx   # Morphing titlebar status pill (no-engine / installing / compiling / ready / error / warning)
+      DynamicStatusIsland.tsx   # Morphing centered titlebar status pill covering all 7 CompileUiPhase states + no-engine/installing
     editor/
-      LatexEditor.tsx           # CodeMirror 6 wrapper with reactive Compartments, jumpToLine(), Ctrl+S, Ctrl+Shift+J, Alt+Click
-      latexLanguage.ts          # StreamLanguage syntax, foldService (\begin/\end & \section), smart autocompletion
-      katexExtension.ts         # Inline display math widgets (when cursor outside) + hover tooltips
-      focusModeExtension.ts     # Dims non-active paragraphs (.cm-focus-dimmed)
+      LatexEditor.tsx           # CodeMirror 6 wrapper with granular reactive Compartments, jumpToLine(), Ctrl+S, Ctrl+Shift+J, Alt+Click
+      indentGuidesExtension.ts  # Viewport-only ViewPlugin placing 1px guides strictly in real leading whitespace (^[ \t]+)
+      latexLanguage.ts          # Structure-aware StreamLanguage syntax, foldService (\begin/\end & \section), smart autocompletion
+      katexExtension.ts         # Seamless borderless 5-mode KaTeX preview ('source' | 'hover' | 'inline' | 'display' | 'live')
+      focusModeExtension.ts     # Dims non-active paragraphs & preserves active \begin{...}...\end{...} blocks (.cm-focus-dimmed)
       editorThemes.ts           # 4 translucent themes (obsidian-glass, aurora-dusk, glacier-light, nordic-mist) + sync flash
-      DisplaySettingsDrawer.tsx # Live customization popover for presets, themes, ligatures, typography, KaTeX, aurora
+      DisplaySettingsDrawer.tsx # React Portal popover anchored to TitleBar button; Appearance (background + glass optics) & Editor tabs
     preview/
-      PdfPreview.tsx            # PDF.js viewer, zoom, dark invert, Sync Mode click handler & highlight rects
+      PdfPreview.tsx            # Legacy pdfjs-dist v5 viewer, zoom, dark invert, 7-state empty/error handling, Sync Mode click handler & highlight rects
     workspace/
-      TitleBar.tsx              # Frameless custom titlebar & controls
+      TitleBar.tsx              # Frameless 3-column grid titlebar, PrismLogo, borderless tabs (layoutId), centered status island & controls
       WorkspaceSidebar.tsx      # Default-collapsed multi-file sidebar & templates
-      DiagnosticsBar.tsx        # Collapsible compile error/warning & raw log bar
-      EngineSetupModal.tsx      # Engine selector, custom path & one-click Tectonic installer
-  App.tsx                       # Split-pane layout orchestrating editor, preview, sync beams & IPC
+      DiagnosticsBar.tsx        # Collapsible compile error/warning & raw log bar (Ctrl+`)
+      EngineSetupModal.tsx      # React Portal modal for engine selector, custom path & one-click Tectonic installer
+  App.tsx                       # Root LiquidGlassProvider, CSS var sync, compileRunIdRef race guard, split-pane layout & IPC orchestration
 
 scripts/
   build-electron.mjs            # esbuild bundler for electron/main.ts & preload.ts -> dist-electron/*.cjs
@@ -68,30 +74,33 @@ scripts/
 
 ## 3. Product & UX Invariants
 
-1. **Frameless Liquid Glass Desktop App**: Custom draggable titlebar (`.app-drag` / `.app-no-drag`) with native minimize/maximize/close controls. Keep `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`.
+1. **Frameless Liquid Glass Desktop App**: Custom draggable titlebar (`.app-drag` / `.app-no-drag`) with native minimize/maximize/close controls and a 3-column grid keeping `DynamicStatusIsland` centered during width morphs. Keep `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`.
 2. **Multi-Engine Compilation + Zero-CLI SyncTeX**:
    - Auto-detect `tectonic`, `xelatex`, `pdflatex`, `lualatex`, `latexmk` (plus custom executable path).
    - Provide one-click managed `Tectonic` installation from GitHub Releases (`x86_64-pc-windows-msvc.zip`).
    - `.synctex.gz` parsing stays pure TypeScript inside `electron/synctex.ts` (no dependency on external `synctex` CLI).
-3. **Real-Time Preview & Bidirectional Sync**:
+3. **Real-Time Preview, 7-State Lifecycle & Bidirectional Sync**:
    - Toggleable debounced auto-compile (~750ms default) + `Ctrl+S` immediate save & compile.
-   - Zero-flash PDF refresh: keep existing rendered PDF visible while new bytes render, preserving scroll position and zoom.
+   - Track all 7 `CompileUiPhase` states (`uncompiled`, `compiling`, `loading-pdf`, `success`, `warning`, `compile-error`, `pdf-load-error`) with a renderer `compileRunIdRef` guard so stale results never overwrite newer compiles.
+   - Zero-flash PDF refresh: keep existing rendered PDF visible while new bytes render, preserving scroll position and zoom; surface PDF load errors explicitly rather than failing silently to `0 / 0`.
    - **Sync Mode** toggle in titlebar:
      - **ON**: single-click PDF element triggers inverse sync (`pdf -> code`).
      - **OFF**: normal PDF text selection/copying works; `Ctrl+Click` still triggers inverse sync.
    - Forward sync (`code -> pdf`): toolbar button, `Ctrl+Shift+J`, or `Alt+Click` on a code line.
    - Every sync jump animates the cross-pane `SyncBeamOverlay` and endpoint highlights (`.cm-synctex-flash` / `.synctex-highlight-rect`).
-4. **Editor Readability & Custom Display Modes**:
-   - CodeMirror 6 with offline-bundled `JetBrains Mono` (ligatures toggleable).
-   - Customizable font size, line height, max measure (`ch`), word wrap, line numbers, indent guides, folding, KaTeX preview.
-   - 3 display mode presets: `standard`, `focus` (dims non-active paragraphs), `zen` (minimizes chrome).
-   - 4 translucent themes aligned with dual app theme (`dark` default / `light`).
-5. **Liquid Glass Visual Clarity**:
-   - Apply SVG optical refraction (`liquid-glass-refractive`) to floating chrome/pills only — **never distort code editor text or PDF canvas pixels**.
-   - WebGL `AuroraBackground` supports `quietMode` (zero GPU loop static gradient) and automatically dims/throttles in `focus`/`zen` mode.
-6. **Lightweight Workspace Chrome**:
-   - File tree sidebar starts collapsed by default; supports opening local folders/files, multi-tab editing, setting main entry `.tex` file, and 3 starter templates.
-   - Bottom compile log & diagnostics bar starts collapsed and jumps to exact `file:line` on click.
+4. **Editor Readability, Indent Guides & Seamless Math Preview**:
+   - CodeMirror 6 with offline-bundled `JetBrains Mono` (ligatures toggleable) and CJK font fallback stack.
+   - True leading-whitespace indent guides (`indentGuidesExtension.ts`) — never draw guides on prose or soft-wrapped lines.
+   - 5-mode KaTeX math preview (`MathPreviewMode`: `source`, `hover`, `inline`, `display`, `live`) with borderless inline/display rendering; clicking or moving the cursor into a formula unfolds raw LaTeX cleanly.
+   - 3 display mode presets (`standard`, `focus`, `zen`) and 4 translucent editor themes (`obsidian-glass`, `aurora-dusk`, `glacier-light`, `nordic-mist`).
+5. **3-Layer Liquid Glass & Background Customization**:
+   - **Layer 1 (Background)**: `BackgroundType` (`aurora` | `gradient` | `solid`) + 8 `BackgroundPresetId` presets (`obsidian`, `graphite`, `midnight`, `ocean`, `arctic`, `ivory`, `sage`, `lavender`) + custom solid HEX, 3 aurora colors, speed, brightness, and saturation; `gradient` and `solid` run zero WebGL/RAF loops, and `aurora` throttles in `focus`/`zen` modes.
+   - **Layer 2 (Content Panes)**: `.glass-content-pane` stays optically flat — **never distort code editor text or PDF canvas pixels**.
+   - **Layer 3 (Floating Chrome)**: Floating pills, popovers, and modals use `<LiquidGlass refractive>` with rim-only bevel displacement and live `glassOpacity` / `glassBlur` / `glassRefraction` controls.
+   - Floating overlays (`DisplaySettingsDrawer`, `EngineSetupModal`) MUST render via `createPortal(..., document.body)` with `position: fixed`, viewport clamping, click-outside & `Escape` dismissal, and focus restoration so they never squeeze `<main>`.
+6. **Lightweight Workspace Chrome & Restraint**:
+   - Borderless file tabs with `layoutId` active indicator and fixed close-button width (zero hover layout shift); drift-free `GlassButton` across all toolbars.
+   - No redundant editor pane status bar; diagnostics bar (``Ctrl+` ``) and file sidebar stay collapsed by default.
    - PDF preview includes **Dark Mode Smart Invert** (`.pdf-canvas-invert`).
 
 ---
@@ -111,7 +120,7 @@ npm run dev
 # Launch built desktop app
 npm run start
 
-# Core compile + SyncTeX round-trip + logParser verification (once scripts/verify-core.mjs exists)
+# Core compile + SyncTeX round-trip + logParser verification
 npm run verify:core
 ```
 
@@ -124,7 +133,12 @@ npm run verify:core
 - **Electron Packaging & Bundling**:
   - `electron/main.ts` and `electron/preload.ts` MUST be bundled as CommonJS `.cjs` with `external: ['electron']` (`scripts/build-electron.mjs`).
   - Keep `base: './'` in `vite.config.ts` so built `file://` assets resolve cleanly.
-  - Import the PDF.js worker using Vite URL suffix: `pdfjs-dist/build/pdf.worker.min.mjs?url`.
+- **PDF.js Legacy Build Requirement (Electron 36 / Chromium 136)**:
+  - Always import `pdfjs-dist/legacy/build/pdf.mjs` and worker `pdfjs-dist/legacy/build/pdf.worker.min.mjs?url` (and list `pdfjs-dist/legacy/build/pdf.mjs` in `vite.config.ts` `optimizeDeps.include`).
+  - The modern `pdfjs-dist` v5 bundle calls ES2025 APIs (`Uint8Array.prototype.toHex()`, `Uint8Array.fromBase64()`, `Map.prototype.getOrInsertComputed()`) unsupported in Chromium 136, causing `UnknownErrorException: a.toHex is not a function` and `0 / 0` PDF state.
+- **Tailwind v4 / Lightning CSS `backdrop-filter` & Cascade Rules**:
+  - Wrap custom glass surface classes (`.glass-content-pane`, `.liquid-glass*`) inside `@layer components { ... }` and **NEVER declare `position: relative`** in those CSS classes (unlayered `position: relative` overrides Tailwind's `@layer utilities` `fixed` class on portals).
+  - **NEVER declare manual `-webkit-backdrop-filter` after `backdrop-filter`** in `src/styles/index.css` — Tailwind v4 / Lightning CSS strips standard `backdrop-filter` and drops `url(#lg-...)` in production builds. Apply `backdropFilter: \`url(#${filterId}) blur(...) saturate(...)\`` via React inline style in `LiquidGlass.tsx`.
 - **Chromium SVG Filter Gotcha**:
   - Never put `display: none` on the `<svg>` in `LiquidGlassFilters.tsx` — Chromium disables `<filter>` definitions inside `display: none` subtrees. Keep `width="0" height="0"` with `position: absolute; overflow: hidden; pointer-events: none`.
 - **SyncTeX Coordinates & Paths**:
@@ -137,8 +151,8 @@ npm run verify:core
 - **Isolated Build Directory**:
   - Build artifacts (`.pdf`, `.synctex.gz`, `.log`, `.aux`) go to `os.tmpdir()/prismtex-builds/<sha1(projectRoot)>` so user folders stay clean.
 - **KaTeX Safety**:
-  - Always pass `{ throwOnError: false, strict: false }` so incomplete formulas while typing never throw or crash the editor view.
-  - Show inline display-math widgets only when the cursor is outside the math range; clicking moves the cursor inside raw LaTeX.
+  - Always pass `{ throwOnError: false, strict: false, trust: false }` so incomplete formulas while typing never throw or crash the editor view.
+  - Inline/display math widgets unfold automatically when the cursor enters their range; widget `mousedown` stops propagation and `ignoreEvent` returns `true` for primary `mousedown` (non-`altKey`) to avoid CodeMirror mouse race conditions while preserving `Alt+Click` SyncTeX.
 
 ---
 
@@ -148,11 +162,11 @@ npm run verify:core
   1. Add method signature and types to `shared/types.ts` (`PrismTexApi`).
   2. Implement the `ipcMain.handle(...)` handler in `electron/main.ts`.
   3. Expose the method via `contextBridge.exposeInMainWorld('prismtex', ...)` in `electron/preload.ts`.
-- **Adding a new editor display setting**:
-  1. Add the field and default value to `AppSettings` / `DEFAULT_SETTINGS` in `shared/types.ts`.
-  2. Wire a reactive CodeMirror `Compartment` in `src/components/editor/LatexEditor.tsx`.
+- **Adding a new editor or appearance setting**:
+  1. Add the field and default value to `AppSettings` / `DEFAULT_SETTINGS` in `shared/types.ts` and ensure backward-compatible defaulting in `electron/fsManager.ts`.
+  2. Wire a granular reactive CodeMirror `Compartment` in `src/components/editor/LatexEditor.tsx` (or CSS variable / `LiquidGlassProvider` prop in `src/App.tsx`).
   3. Add its control to `src/components/editor/DisplaySettingsDrawer.tsx`.
 - **Verification before wrapping up**:
   - Run `npm run typecheck` and `npm run build` after code changes.
   - Run `npm run verify:core` whenever modifying `electron/compiler.ts`, `electron/synctex.ts`, or `electron/logParser.ts`.
-  - Keep this `AGENTS.md` updated whenever major modules, scripts, or architectural invariants change.
+  - Keep `AGENTS.md` and `README.md` updated whenever major modules, scripts, or architectural invariants change.
