@@ -1,12 +1,24 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertTriangle, CheckCircle2, Download, Loader2, Sparkles, XCircle } from 'lucide-react';
-import type { ConcreteEngineId, InstallProgress } from '../../../shared/types';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CircleDashed,
+  Download,
+  FileWarning,
+  Loader2,
+  XCircle,
+} from 'lucide-react';
+import type { CompileUiPhase, ConcreteEngineId, InstallProgress } from '../../../shared/types';
+import { MOTION_TOKENS } from '../../styles/tokens';
 import { BorderBeam } from './BorderBeam';
+import { LiquidGlass } from './LiquidGlass';
 
-interface DynamicStatusIslandProps {
+export interface DynamicStatusIslandProps {
+  phase?: CompileUiPhase;
   hasEngine: boolean;
   engineId: ConcreteEngineId | null;
-  isCompiling: boolean;
+  /** @deprecated Prefer `phase`; retained for transitional callers. */
+  isCompiling?: boolean;
   compileMessage: string;
   lastDurationMs: number | null;
   errorCount: number;
@@ -16,18 +28,20 @@ interface DynamicStatusIslandProps {
   onClickInstall: () => void;
 }
 
-export function DynamicStatusIsland({
-  hasEngine,
-  engineId,
-  isCompiling,
-  compileMessage,
-  lastDurationMs,
-  errorCount,
-  warningCount,
-  installProgress,
-  onClickErrors,
-  onClickInstall,
-}: DynamicStatusIslandProps) {
+type IslandStateKey =
+  | 'installing'
+  | 'no-engine'
+  | 'uncompiled'
+  | 'compiling'
+  | 'loading-pdf'
+  | 'compile-error'
+  | 'pdf-load-error'
+  | 'warning'
+  | 'success';
+
+function resolveStateKey(props: DynamicStatusIslandProps): IslandStateKey {
+  const { installProgress, hasEngine, phase, isCompiling, errorCount, warningCount, lastDurationMs } = props;
+
   const isInstalling =
     installProgress &&
     (installProgress.stage === 'fetching' ||
@@ -35,130 +49,204 @@ export function DynamicStatusIsland({
       installProgress.stage === 'extracting' ||
       installProgress.stage === 'verifying');
 
-  let stateKey = 'ready';
-  if (isInstalling) stateKey = 'installing';
-  else if (!hasEngine) stateKey = 'no-engine';
-  else if (isCompiling) stateKey = 'compiling';
-  else if (errorCount > 0) stateKey = 'error';
-  else if (warningCount > 0) stateKey = 'warning';
+  if (isInstalling) return 'installing';
+  if (!hasEngine) return 'no-engine';
+
+  if (phase) return phase;
+
+  // Fallback derivation when legacy caller passes `isCompiling` without `phase`
+  if (isCompiling) return 'compiling';
+  if (errorCount > 0) return 'compile-error';
+  if (warningCount > 0) return 'warning';
+  if (lastDurationMs !== null) return 'success';
+  return 'uncompiled';
+}
+
+export function DynamicStatusIsland(props: DynamicStatusIslandProps) {
+  const {
+    hasEngine,
+    engineId,
+    compileMessage,
+    lastDurationMs,
+    errorCount,
+    warningCount,
+    installProgress,
+    onClickErrors,
+    onClickInstall,
+  } = props;
+
+  const stateKey = resolveStateKey(props);
+  const isBusy = stateKey === 'compiling' || stateKey === 'loading-pdf' || stateKey === 'installing';
 
   const handleClick = () => {
-    if (!hasEngine && !isInstalling) onClickInstall();
-    else if (errorCount > 0 || warningCount > 0) onClickErrors();
+    if (!hasEngine && stateKey !== 'installing') {
+      onClickInstall();
+    } else if (
+      stateKey === 'compile-error' ||
+      stateKey === 'pdf-load-error' ||
+      stateKey === 'warning' ||
+      errorCount > 0 ||
+      warningCount > 0
+    ) {
+      onClickErrors();
+    }
   };
+
+  const displayEngine = engineId ? engineId : 'Tectonic';
 
   return (
     <motion.button
       layout
       type="button"
       onClick={handleClick}
-      transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.7 }}
-      className="app-no-drag liquid-glass-pill liquid-glass-refractive relative flex h-8 max-w-[340px] cursor-pointer items-center gap-2 overflow-hidden rounded-full px-3.5 text-xs font-medium text-[var(--text-primary)]"
+      transition={MOTION_TOKENS.statusMorph}
+      className="app-no-drag block max-w-[340px] cursor-pointer rounded-full bg-transparent p-0 text-left focus:outline-none"
     >
-      <BorderBeam active={Boolean(isCompiling || isInstalling)} borderRadius={999} thickness={1.5} />
+      <LiquidGlass
+        variant="island"
+        refractive
+        radius={999}
+        interactive
+        className="flex h-8 max-w-[340px] items-center gap-2 overflow-hidden rounded-full px-3.5 text-xs font-medium text-[var(--text-primary)]"
+      >
+        <BorderBeam active={isBusy} borderRadius={999} thickness={1.25} />
 
-      <AnimatePresence mode="wait" initial={false}>
-        {stateKey === 'installing' && installProgress && (
-          <motion.div
-            key="installing"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18 }}
-            className="relative z-10 flex items-center gap-2"
-          >
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
-            <span className="max-w-[200px] truncate">{installProgress.message}</span>
-            <span className="font-mono-jb text-[11px] text-[var(--accent)]">{installProgress.percent}%</span>
-          </motion.div>
-        )}
+        <AnimatePresence mode="wait" initial={false}>
+          {stateKey === 'installing' && installProgress && (
+            <motion.div
+              key="installing"
+              initial={{ opacity: 0, y: 3 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -3 }}
+              transition={{ duration: 0.15 }}
+              className="relative z-10 flex items-center gap-2"
+            >
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent)]" />
+              <span className="truncate">正在安装 Tectonic {installProgress.percent}%</span>
+            </motion.div>
+          )}
 
-        {stateKey === 'no-engine' && (
-          <motion.div
-            key="no-engine"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18 }}
-            className="relative z-10 flex items-center gap-1.5 text-[var(--warning)]"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>未检测到引擎 · 一键安装 Tectonic</span>
-          </motion.div>
-        )}
+          {stateKey === 'no-engine' && (
+            <motion.div
+              key="no-engine"
+              initial={{ opacity: 0, y: 3 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -3 }}
+              transition={{ duration: 0.15 }}
+              className="relative z-10 flex items-center gap-1.5 text-[var(--warning)]"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span>未配置引擎</span>
+            </motion.div>
+          )}
 
-        {stateKey === 'compiling' && (
-          <motion.div
-            key="compiling"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18 }}
-            className="relative z-10 flex items-center gap-2"
-          >
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
-            <span className="max-w-[210px] truncate text-[var(--text-primary)]">
-              {compileMessage || '实时编译中…'}
-            </span>
-          </motion.div>
-        )}
+          {stateKey === 'uncompiled' && (
+            <motion.div
+              key="uncompiled"
+              initial={{ opacity: 0, y: 3 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -3 }}
+              transition={{ duration: 0.15 }}
+              className="relative z-10 flex items-center gap-1.5 text-[var(--text-secondary)]"
+            >
+              <CircleDashed className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              <span>尚未编译</span>
+            </motion.div>
+          )}
 
-        {stateKey === 'error' && (
-          <motion.div
-            key="error"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18 }}
-            className="relative z-10 flex items-center gap-1.5 text-[var(--danger)]"
-          >
-            <XCircle className="h-3.5 w-3.5" />
-            <span>{errorCount} 个错误</span>
-            {warningCount > 0 && <span className="text-[var(--warning)]">· {warningCount} 警告</span>}
-          </motion.div>
-        )}
+          {stateKey === 'compiling' && (
+            <motion.div
+              key="compiling"
+              initial={{ opacity: 0, y: 3 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -3 }}
+              transition={{ duration: 0.15 }}
+              className="relative z-10 flex items-center gap-2"
+            >
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent)]" />
+              <span className="max-w-[220px] truncate text-[var(--text-primary)]">
+                {compileMessage || '正在编译'}
+              </span>
+            </motion.div>
+          )}
 
-        {stateKey === 'warning' && (
-          <motion.div
-            key="warning"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18 }}
-            className="relative z-10 flex items-center gap-1.5 text-[var(--warning)]"
-          >
-            <AlertTriangle className="h-3.5 w-3.5" />
-            <span>已就绪 · {warningCount} 条警告</span>
-            {lastDurationMs !== null && (
-              <span className="font-mono-jb text-[11px] text-[var(--text-muted)]">{lastDurationMs}ms</span>
-            )}
-          </motion.div>
-        )}
+          {stateKey === 'loading-pdf' && (
+            <motion.div
+              key="loading-pdf"
+              initial={{ opacity: 0, y: 3 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -3 }}
+              transition={{ duration: 0.15 }}
+              className="relative z-10 flex items-center gap-2"
+            >
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent)]" />
+              <span>正在加载 PDF</span>
+            </motion.div>
+          )}
 
-        {stateKey === 'ready' && (
-          <motion.div
-            key="ready"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18 }}
-            className="relative z-10 flex items-center gap-1.5"
-          >
-            {lastDurationMs !== null ? (
-              <CheckCircle2 className="h-3.5 w-3.5 text-[var(--success)]" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
-            )}
-            <span className="capitalize text-[var(--text-secondary)]">{engineId || 'PrismTeX'}</span>
-            {lastDurationMs !== null && (
-              <>
-                <span className="text-[var(--text-muted)]">·</span>
-                <span className="font-mono-jb text-[11px] text-[var(--text-muted)]">{lastDurationMs}ms</span>
-              </>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+          {stateKey === 'compile-error' && (
+            <motion.div
+              key="compile-error"
+              initial={{ opacity: 0, y: 3 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -3 }}
+              transition={{ duration: 0.15 }}
+              className="relative z-10 flex items-center gap-1.5 text-[var(--danger)]"
+            >
+              <XCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{errorCount > 0 ? `${errorCount} 个错误` : '编译失败'}</span>
+            </motion.div>
+          )}
+
+          {stateKey === 'pdf-load-error' && (
+            <motion.div
+              key="pdf-load-error"
+              initial={{ opacity: 0, y: 3 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -3 }}
+              transition={{ duration: 0.15 }}
+              className="relative z-10 flex items-center gap-1.5 text-[var(--danger)]"
+            >
+              <FileWarning className="h-3.5 w-3.5 shrink-0" />
+              <span>PDF 加载失败</span>
+            </motion.div>
+          )}
+
+          {stateKey === 'warning' && (
+            <motion.div
+              key="warning"
+              initial={{ opacity: 0, y: 3 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -3 }}
+              transition={{ duration: 0.15 }}
+              className="relative z-10 flex items-center gap-1.5 text-[var(--warning)]"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {warningCount} 条警告
+                {lastDurationMs !== null ? ` · ${lastDurationMs}ms` : ''}
+              </span>
+            </motion.div>
+          )}
+
+          {stateKey === 'success' && (
+            <motion.div
+              key="success"
+              initial={{ opacity: 0, y: 3 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -3 }}
+              transition={{ duration: 0.15 }}
+              className="relative z-10 flex items-center gap-1.5"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--success)]" />
+              <span className="text-[var(--text-primary)]">
+                {displayEngine}
+                {lastDurationMs !== null ? ` · ${lastDurationMs}ms` : ''}
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </LiquidGlass>
     </motion.button>
   );
 }

@@ -1,8 +1,35 @@
 import { dialog, app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_SETTINGS, type AppSettings, type FileNode, type TemplateId, type WorkspaceInfo } from '../shared/types';
+import {
+  DEFAULT_SETTINGS,
+  type AppSettings,
+  type BackgroundPresetId,
+  type BackgroundType,
+  type FileNode,
+  type MathPreviewMode,
+  type TemplateId,
+  type WorkspaceInfo,
+} from '../shared/types';
 import { TEMPLATES } from './templates';
+
+const VALID_BACKGROUND_TYPES = new Set<BackgroundType>(['aurora', 'gradient', 'solid']);
+const VALID_BACKGROUND_PRESETS = new Set<BackgroundPresetId>([
+  'obsidian',
+  'graphite',
+  'midnight',
+  'arctic',
+  'ivory',
+  'sage',
+  'lavender',
+  'ocean',
+]);
+const VALID_MATH_MODES = new Set<MathPreviewMode>(['source', 'hover', 'inline', 'display', 'live']);
+
+function clampNum(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
 
 const IGNORED_NAMES = new Set([
   '.git',
@@ -22,11 +49,81 @@ function getSettingsPath(): string {
 export function loadSettings(): AppSettings {
   try {
     const file = getSettingsPath();
-    if (!fs.existsSync(file)) return { ...DEFAULT_SETTINGS };
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return { ...DEFAULT_SETTINGS, ...parsed };
+    if (!fs.existsSync(file)) return { ...DEFAULT_SETTINGS, auroraColors: [...DEFAULT_SETTINGS.auroraColors] };
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const parsed: Record<string, unknown> = raw && typeof raw === 'object' ? raw : {};
+    const merged: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      ...(parsed as Partial<AppSettings>),
+      auroraColors: [...DEFAULT_SETTINGS.auroraColors],
+    };
+
+    // Backward-compatible migration for backgroundType & quietMode
+    if (typeof parsed.backgroundType === 'string' && VALID_BACKGROUND_TYPES.has(parsed.backgroundType as BackgroundType)) {
+      merged.backgroundType = parsed.backgroundType as BackgroundType;
+    } else {
+      merged.backgroundType = parsed.quietMode === true ? 'gradient' : DEFAULT_SETTINGS.backgroundType;
+    }
+
+    // Backward-compatible migration for backgroundPreset
+    if (
+      typeof parsed.backgroundPreset === 'string' &&
+      VALID_BACKGROUND_PRESETS.has(parsed.backgroundPreset as BackgroundPresetId)
+    ) {
+      merged.backgroundPreset = parsed.backgroundPreset as BackgroundPresetId;
+    } else {
+      merged.backgroundPreset = merged.theme === 'light' ? 'arctic' : DEFAULT_SETTINGS.backgroundPreset;
+    }
+
+    // Solid color & Aurora 3-color tuple validation
+    if (typeof parsed.solidColor === 'string' && parsed.solidColor.trim().length > 0) {
+      merged.solidColor = parsed.solidColor.trim();
+    } else {
+      merged.solidColor = merged.theme === 'light' ? '#eff3f8' : DEFAULT_SETTINGS.solidColor;
+    }
+
+    if (
+      Array.isArray(parsed.auroraColors) &&
+      parsed.auroraColors.length === 3 &&
+      parsed.auroraColors.every((c) => typeof c === 'string' && c.trim().length > 0)
+    ) {
+      merged.auroraColors = [
+        parsed.auroraColors[0].trim(),
+        parsed.auroraColors[1].trim(),
+        parsed.auroraColors[2].trim(),
+      ];
+    }
+
+    // Numeric range clamping
+    merged.auroraSpeed = clampNum(parsed.auroraSpeed, 0.1, 2.0, DEFAULT_SETTINGS.auroraSpeed);
+    merged.backgroundBrightness = clampNum(
+      parsed.backgroundBrightness,
+      0.5,
+      1.5,
+      DEFAULT_SETTINGS.backgroundBrightness
+    );
+    merged.backgroundSaturation = clampNum(
+      parsed.backgroundSaturation,
+      0.0,
+      1.6,
+      DEFAULT_SETTINGS.backgroundSaturation
+    );
+    merged.glassOpacity = clampNum(parsed.glassOpacity, 0.25, 0.92, DEFAULT_SETTINGS.glassOpacity);
+    merged.glassBlur = clampNum(parsed.glassBlur, 6, 36, DEFAULT_SETTINGS.glassBlur);
+    merged.glassRefraction = clampNum(parsed.glassRefraction, 0, 100, DEFAULT_SETTINGS.glassRefraction);
+
+    // Backward-compatible migration for mathPreviewMode & katexPreview
+    if (typeof parsed.mathPreviewMode === 'string' && VALID_MATH_MODES.has(parsed.mathPreviewMode as MathPreviewMode)) {
+      merged.mathPreviewMode = parsed.mathPreviewMode as MathPreviewMode;
+    } else if (parsed.katexPreview === false) {
+      merged.mathPreviewMode = 'source';
+    } else {
+      merged.mathPreviewMode = DEFAULT_SETTINGS.mathPreviewMode;
+    }
+
+    return merged;
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, auroraColors: [...DEFAULT_SETTINGS.auroraColors] };
   }
 }
 

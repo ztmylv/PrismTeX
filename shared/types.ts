@@ -92,6 +92,26 @@ export type DisplayModePreset = 'standard' | 'focus' | 'zen';
 export type LayoutMode = 'split' | 'editor' | 'preview';
 export type TemplateId = 'academic' | 'math-notes' | 'chinese-xelatex';
 
+export type BackgroundType = 'aurora' | 'gradient' | 'solid';
+export type BackgroundPresetId =
+  | 'obsidian'
+  | 'graphite'
+  | 'midnight'
+  | 'arctic'
+  | 'ivory'
+  | 'sage'
+  | 'lavender'
+  | 'ocean';
+export type MathPreviewMode = 'source' | 'hover' | 'inline' | 'display' | 'live';
+export type CompileUiPhase =
+  | 'uncompiled'
+  | 'compiling'
+  | 'loading-pdf'
+  | 'success'
+  | 'warning'
+  | 'compile-error'
+  | 'pdf-load-error';
+
 export interface AppSettings {
   theme: AppTheme;
   quietMode: boolean;
@@ -101,6 +121,17 @@ export interface AppSettings {
   pdfDarkInvert: boolean;
   engine: EngineId;
   customEnginePath: string;
+  // Background & Liquid Glass appearance settings
+  backgroundType: BackgroundType;
+  backgroundPreset: BackgroundPresetId;
+  solidColor: string;
+  auroraColors: [string, string, string];
+  auroraSpeed: number; // 0.1..2.0
+  backgroundBrightness: number; // 0.5..1.5
+  backgroundSaturation: number; // 0.0..1.6
+  glassOpacity: number; // 0.25..0.92
+  glassBlur: number; // 6..36
+  glassRefraction: number; // 0..100
   // Editor display settings
   displayMode: DisplayModePreset;
   editorTheme: EditorThemeId;
@@ -113,6 +144,7 @@ export interface AppSettings {
   indentGuides: boolean;
   codeFolding: boolean;
   katexPreview: boolean;
+  mathPreviewMode: MathPreviewMode;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -124,6 +156,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pdfDarkInvert: false,
   engine: 'auto',
   customEnginePath: '',
+  backgroundType: 'aurora',
+  backgroundPreset: 'obsidian',
+  solidColor: '#0b0e16',
+  auroraColors: ['#1e3a5f', '#2d2554', '#16424a'],
+  auroraSpeed: 0.55,
+  backgroundBrightness: 1.0,
+  backgroundSaturation: 0.85,
+  glassOpacity: 0.62,
+  glassBlur: 20,
+  glassRefraction: 68,
   displayMode: 'standard',
   editorTheme: 'obsidian-glass',
   ligatures: true,
@@ -135,6 +177,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   indentGuides: true,
   codeFolding: true,
   katexPreview: true,
+  mathPreviewMode: 'live',
 };
 
 export interface InstallProgress {

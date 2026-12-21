@@ -1,8 +1,21 @@
-import { useEffect, useRef } from 'react';
-import type { AppTheme } from '../../../shared/types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  DEFAULT_SETTINGS,
+  type AppTheme,
+  type BackgroundPresetId,
+  type BackgroundType,
+} from '../../../shared/types';
+import { BACKGROUND_PRESETS } from '../../styles/tokens';
 
-interface AuroraBackgroundProps {
+export interface AuroraBackgroundProps {
   theme: AppTheme;
+  backgroundType?: BackgroundType;
+  preset?: BackgroundPresetId;
+  solidColor?: string;
+  auroraColors?: [string, string, string];
+  auroraSpeed?: number;
+  brightness?: number;
+  saturation?: number;
   quietMode: boolean;
   focusDimmed: boolean;
 }
@@ -16,35 +29,41 @@ void main() {
 }
 `;
 
-// Smooth organic fluid aurora shader inspired by React Bits Aurora / Liquid Chrome shaders
+// Calm, slow, deep organic fluid aurora shader driven by user-selectable 3-color palette
 const FRAG_SRC = `
 precision mediump float;
 varying vec2 v_uv;
 uniform float u_time;
 uniform vec2 u_res;
 uniform float u_dark;
+uniform vec3 u_base;
+uniform vec3 u_c1;
+uniform vec3 u_c2;
+uniform vec3 u_c3;
+uniform float u_brightness;
+uniform float u_saturation;
 
 vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
 vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
-vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
+vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
 
 float snoise(vec2 v) {
   const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
   vec2 i  = floor(v + dot(v, C.yy));
-  vec2 x0 = v -   i + dot(i, C.xx);
+  vec2 x0 = v - i + dot(i, C.xx);
   vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
   vec4 x12 = x0.xyxy + C.xxzz;
   x12.xy -= i1;
   i = mod289(i);
   vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
-  vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);
-  m = m*m;
-  m = m*m;
+  vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+  m = m * m;
+  m = m * m;
   vec3 x = 2.0 * fract(p * C.www) - 1.0;
   vec3 h = abs(x) - 0.5;
   vec3 ox = floor(x + 0.5);
   vec3 a0 = x - ox;
-  m *= 1.79284291400159 - 0.85373472095314 * (a0*a0 + h*h);
+  m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
   vec3 g;
   g.x  = a0.x  * x0.x  + h.x  * x0.y;
   g.yz = a0.yz * x12.xz + h.yz * x12.yw;
@@ -56,53 +75,122 @@ void main() {
   float aspect = u_res.x / max(u_res.y, 1.0);
   vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);
 
-  float t = u_time * 0.14;
-  float n1 = snoise(p * 1.15 + vec2(t * 0.7, -t * 0.4));
-  float n2 = snoise(p * 1.65 + vec2(-t * 0.5, t * 0.6) + n1 * 0.55);
-  float n3 = snoise(p * 0.85 + vec2(t * 0.35, t * 0.25) - n2 * 0.45);
+  float t = u_time * 0.11;
+  float n1 = snoise(p * 0.92 + vec2(t * 0.55, -t * 0.32));
+  float n2 = snoise(p * 1.38 + vec2(-t * 0.42, t * 0.46) + n1 * 0.48);
+  float n3 = snoise(p * 0.72 + vec2(t * 0.28, t * 0.20) - n2 * 0.40);
 
-  float ribbon1 = smoothstep(-0.2, 0.75, sin(p.x * 2.4 + n1 * 2.1 + t) * 0.5 + n2 * 0.5);
-  float ribbon2 = smoothstep(-0.1, 0.85, cos(p.y * 2.1 - n2 * 1.8 - t * 0.8) * 0.5 + n3 * 0.5);
-  float glow = smoothstep(1.15, 0.05, length(p - vec2(sin(t) * 0.35, cos(t * 0.7) * 0.2)));
+  float flow1 = smoothstep(-0.28, 0.82, sin(p.x * 1.9 + n1 * 1.85 + t * 0.8) * 0.5 + n2 * 0.5);
+  float flow2 = smoothstep(-0.20, 0.88, cos(p.y * 1.75 - n2 * 1.65 - t * 0.65) * 0.5 + n3 * 0.5);
+  float bloom = smoothstep(1.25, 0.06, length(p - vec2(sin(t * 0.85) * 0.32, cos(t * 0.6) * 0.22)));
 
-  // Dark palette: Deep obsidian space + sapphire cyan + electric violet + soft teal
-  vec3 dBase = vec3(0.025, 0.036, 0.082);
-  vec3 dCyan = vec3(0.07, 0.45, 0.68);
-  vec3 dViolet = vec3(0.32, 0.18, 0.68);
-  vec3 dTeal = vec3(0.05, 0.52, 0.56);
-  vec3 darkCol = dBase;
-  darkCol += dCyan * ribbon1 * 0.38;
-  darkCol += dViolet * ribbon2 * 0.34;
-  darkCol += dTeal * glow * 0.22;
+  vec3 col = u_base;
+  if (u_dark > 0.5) {
+    col = mix(col, u_c1, flow1 * 0.44);
+    col = mix(col, u_c2, flow2 * 0.36);
+    col = mix(col, u_c3, bloom * 0.32);
+  } else {
+    col = mix(col, u_c1, flow1 * 0.38);
+    col = mix(col, u_c2, flow2 * 0.32);
+    col = mix(col, u_c3, bloom * 0.28);
+  }
 
-  // Light palette: Glacier pearl + sky blue + lavender mist + aqua shimmer
-  vec3 lBase = vec3(0.925, 0.948, 0.985);
-  vec3 lSky = vec3(0.62, 0.83, 0.99);
-  vec3 lLav = vec3(0.80, 0.72, 0.98);
-  vec3 lAqua = vec3(0.60, 0.91, 0.92);
-  vec3 lightCol = lBase;
-  lightCol = mix(lightCol, lSky, ribbon1 * 0.36);
-  lightCol = mix(lightCol, lLav, ribbon2 * 0.30);
-  lightCol = mix(lightCol, lAqua, glow * 0.22);
+  // Apply saturation & brightness controls cleanly inside shader
+  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  col = mix(vec3(luma), col, u_saturation);
+  col = clamp(col * u_brightness, 0.0, 1.0);
 
-  vec3 col = mix(lightCol, darkCol, u_dark);
   gl_FragColor = vec4(col, 1.0);
 }
 `;
 
-export function AuroraBackground({ theme, quietMode, focusDimmed }: AuroraBackgroundProps) {
+function hexToRgb01(hex: string, fallback: [number, number, number]): [number, number, number] {
+  const cleaned = hex.trim().replace(/^#/, '');
+  if (cleaned.length === 3) {
+    const r = parseInt(cleaned[0] + cleaned[0], 16);
+    const g = parseInt(cleaned[1] + cleaned[1], 16);
+    const b = parseInt(cleaned[2] + cleaned[2], 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
+      return [r / 255, g / 255, b / 255];
+    }
+  } else if (cleaned.length === 6) {
+    const r = parseInt(cleaned.slice(0, 2), 16);
+    const g = parseInt(cleaned.slice(2, 4), 16);
+    const b = parseInt(cleaned.slice(4, 6), 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
+      return [r / 255, g / 255, b / 255];
+    }
+  }
+  return fallback;
+}
+
+export function AuroraBackground({
+  theme,
+  backgroundType = DEFAULT_SETTINGS.backgroundType,
+  preset,
+  solidColor,
+  auroraColors,
+  auroraSpeed = DEFAULT_SETTINGS.auroraSpeed,
+  brightness = DEFAULT_SETTINGS.backgroundBrightness,
+  saturation = DEFAULT_SETTINGS.backgroundSaturation,
+  quietMode,
+  focusDimmed,
+}: AuroraBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const themeRef = useRef(theme);
-  const focusRef = useRef(focusDimmed);
-  themeRef.current = theme;
-  focusRef.current = focusDimmed;
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
-    if (quietMode) return;
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const resolvedPresetId: BackgroundPresetId =
+    preset && BACKGROUND_PRESETS[preset] ? preset : theme === 'light' ? 'arctic' : 'obsidian';
+  const presetData = BACKGROUND_PRESETS[resolvedPresetId];
+
+  const resolvedSolid = solidColor || presetData.solid;
+  const resolvedColors: [string, string, string] = auroraColors ?? presetData.aurora;
+  const shouldRunWebGL = backgroundType === 'aurora' && !quietMode && !reducedMotion;
+
+  // Live uniform refs so slider changes update at 60fps without recreating the WebGL context
+  const uniformsRef = useRef({
+    theme,
+    base: hexToRgb01(presetData.solid, theme === 'dark' ? [0.04, 0.05, 0.08] : [0.94, 0.95, 0.97]),
+    c1: hexToRgb01(resolvedColors[0], [0.12, 0.23, 0.37]),
+    c2: hexToRgb01(resolvedColors[1], [0.18, 0.15, 0.33]),
+    c3: hexToRgb01(resolvedColors[2], [0.09, 0.26, 0.29]),
+    speed: auroraSpeed,
+    brightness,
+    saturation,
+    focusDimmed,
+  });
+
+  uniformsRef.current = {
+    theme,
+    base: hexToRgb01(presetData.solid, theme === 'dark' ? [0.04, 0.05, 0.08] : [0.94, 0.95, 0.97]),
+    c1: hexToRgb01(resolvedColors[0], [0.12, 0.23, 0.37]),
+    c2: hexToRgb01(resolvedColors[1], [0.18, 0.15, 0.33]),
+    c3: hexToRgb01(resolvedColors[2], [0.09, 0.26, 0.29]),
+    speed: auroraSpeed,
+    brightness,
+    saturation,
+    focusDimmed,
+  };
+
+  useEffect(() => {
+    if (!shouldRunWebGL) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
+    const gl = canvas.getContext('webgl', {
+      antialias: false,
+      alpha: false,
+      powerPreference: 'low-power',
+    });
     if (!gl) return;
 
     const compile = (type: number, src: string) => {
@@ -140,9 +228,14 @@ export function AuroraBackground({ theme, quietMode, focusDimmed }: AuroraBackgr
     const uTime = gl.getUniformLocation(prog, 'u_time');
     const uRes = gl.getUniformLocation(prog, 'u_res');
     const uDark = gl.getUniformLocation(prog, 'u_dark');
+    const uBase = gl.getUniformLocation(prog, 'u_base');
+    const uC1 = gl.getUniformLocation(prog, 'u_c1');
+    const uC2 = gl.getUniformLocation(prog, 'u_c2');
+    const uC3 = gl.getUniformLocation(prog, 'u_c3');
+    const uBrightness = gl.getUniformLocation(prog, 'u_brightness');
+    const uSaturation = gl.getUniformLocation(prog, 'u_saturation');
 
     const resize = () => {
-      // Render at 0.5x scale for silky fluid blur and ultra-low GPU overhead
       const scale = 0.5;
       canvas.width = Math.max(2, Math.floor(window.innerWidth * scale));
       canvas.height = Math.max(2, Math.floor(window.innerHeight * scale));
@@ -158,16 +251,25 @@ export function AuroraBackground({ theme, quietMode, focusDimmed }: AuroraBackgr
 
     const loop = (ts: number) => {
       raf = requestAnimationFrame(loop);
-      const minInterval = focusRef.current ? 85 : 33; // ~12fps in focus mode, ~30fps normally
+      const u = uniformsRef.current;
+      const minInterval = u.focusDimmed ? 85 : 33; // ~12fps in focus/zen, ~30fps normally
       if (ts - lastDraw < minInterval) return;
+
       const dt = Math.min((ts - prevTs) / 1000, 0.25);
       prevTs = ts;
       lastDraw = ts;
-      simTime += dt * (focusRef.current ? 0.35 : 1.0);
+      const clampedSpeed = Math.min(2.0, Math.max(0.1, u.speed));
+      simTime += dt * clampedSpeed * (u.focusDimmed ? 0.35 : 1.0);
 
       gl.uniform1f(uTime, simTime);
       gl.uniform2f(uRes, canvas.width, canvas.height);
-      gl.uniform1f(uDark, themeRef.current === 'dark' ? 1.0 : 0.0);
+      gl.uniform1f(uDark, u.theme === 'dark' ? 1.0 : 0.0);
+      gl.uniform3f(uBase, u.base[0], u.base[1], u.base[2]);
+      gl.uniform3f(uC1, u.c1[0], u.c1[1], u.c1[2]);
+      gl.uniform3f(uC2, u.c2[0], u.c2[1], u.c2[2]);
+      gl.uniform3f(uC3, u.c3[0], u.c3[1], u.c3[2]);
+      gl.uniform1f(uBrightness, u.brightness);
+      gl.uniform1f(uSaturation, u.saturation);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
     raf = requestAnimationFrame(loop);
@@ -180,36 +282,58 @@ export function AuroraBackground({ theme, quietMode, focusDimmed }: AuroraBackgr
       gl.deleteShader(vs);
       gl.deleteShader(fs);
     };
-  }, [quietMode]);
+  }, [shouldRunWebGL]);
 
-  const staticGradient =
+  const staticFilter = useMemo(
+    () => `brightness(${brightness}) saturate(${saturation})`,
+    [brightness, saturation]
+  );
+
+  // Subtle edge vignette ensures glass rims and depth stay crisp even on solid backgrounds
+  const vignette =
     theme === 'dark'
-      ? 'radial-gradient(ellipse 80% 60% at 15% 15%, rgba(14,116,144,0.28), transparent 60%), radial-gradient(ellipse 70% 65% at 85% 20%, rgba(109,40,217,0.25), transparent 62%), radial-gradient(ellipse 65% 55% at 50% 90%, rgba(6,95,120,0.22), transparent 60%), #060913'
-      : 'radial-gradient(ellipse 80% 60% at 15% 15%, rgba(125,211,252,0.42), transparent 60%), radial-gradient(ellipse 70% 65% at 85% 25%, rgba(196,181,253,0.38), transparent 62%), radial-gradient(ellipse 65% 55% at 50% 90%, rgba(153,246,228,0.32), transparent 60%), #edf2fb';
+      ? backgroundType === 'solid'
+        ? 'radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.025) 0%, transparent 55%, rgba(0, 0, 0, 0.34) 100%)'
+        : 'radial-gradient(circle at 50% 45%, transparent 38%, rgba(4, 6, 12, 0.44) 100%)'
+      : backgroundType === 'solid'
+        ? 'radial-gradient(circle at 50% 38%, rgba(255, 255, 255, 0.24) 0%, transparent 58%, rgba(15, 23, 42, 0.06) 100%)'
+        : 'radial-gradient(circle at 50% 45%, transparent 45%, rgba(148, 163, 184, 0.16) 100%)';
 
   return (
     <div
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden transition-opacity duration-700"
-      style={{ opacity: focusDimmed ? 0.48 : 1 }}
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden transition-opacity duration-500"
+      style={{ opacity: focusDimmed ? 0.56 : 1 }}
     >
-      <div className="absolute inset-0" style={{ background: staticGradient }} />
-      {!quietMode && (
-        <canvas
-          ref={canvasRef}
-          className="absolute inset-0 h-full w-full"
-          style={{ filter: 'blur(2px)' }}
+      {backgroundType === 'solid' ? (
+        <div
+          className="absolute inset-0 transition-colors duration-300"
+          style={{
+            backgroundColor: resolvedSolid,
+            filter: staticFilter,
+          }}
         />
+      ) : (
+        <>
+          <div
+            className="absolute inset-0 transition-all duration-300"
+            style={{
+              background: presetData.gradient,
+              filter: staticFilter,
+            }}
+          />
+          {shouldRunWebGL && (
+            <canvas
+              ref={canvasRef}
+              className="absolute inset-0 h-full w-full"
+              style={{ filter: 'blur(2px)' }}
+            />
+          )}
+        </>
       )}
-      {/* Subtle crystalline vignette to elevate glass contrast */}
-      <div
-        className="absolute inset-0"
-        style={{
-          background:
-            theme === 'dark'
-              ? 'radial-gradient(circle at 50% 45%, transparent 35%, rgba(4, 6, 15, 0.55) 100%)'
-              : 'radial-gradient(circle at 50% 45%, transparent 45%, rgba(203, 213, 235, 0.35) 100%)',
-        }}
-      />
+
+      {/* Subtle crystalline micro-vignette to elevate Layer 3 glass rim contrast */}
+      <div className="absolute inset-0" style={{ background: vignette }} />
     </div>
   );
 }
