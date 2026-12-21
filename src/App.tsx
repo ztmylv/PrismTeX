@@ -332,7 +332,9 @@ export function App() {
         } else if (!res.success) {
           setCompilePhase('compile-error');
         } else {
-          setCompilePhase(hasWarning ? 'warning' : 'success');
+          setCompilePhase(
+            hasWarning && !settingsRef.current.ignoreWarnings ? 'warning' : 'success'
+          );
         }
       } catch (err: unknown) {
         if (runId !== compileRunIdRef.current) return;
@@ -372,7 +374,13 @@ export function App() {
         setPdfLoadError(null);
         if (!isCompilingRef.current) {
           const { hasError, hasWarning } = lastCompileOutcomeRef.current;
-          setCompilePhase(hasError ? 'compile-error' : hasWarning ? 'warning' : 'success');
+          setCompilePhase(
+            hasError
+              ? 'compile-error'
+              : hasWarning && !settingsRef.current.ignoreWarnings
+                ? 'warning'
+                : 'success'
+          );
         }
         return;
       }
@@ -647,7 +655,14 @@ export function App() {
   };
 
   const errorCount = diagnostics.filter((d) => d.severity === 'error').length;
-  const warningCount = diagnostics.filter((d) => d.severity === 'warning').length;
+  const rawWarningCount = diagnostics.filter((d) => d.severity === 'warning').length;
+  const visibleWarningCount = settings.ignoreWarnings ? 0 : rawWarningCount;
+  const effectiveCompilePhase: CompileUiPhase =
+    compilePhase === 'warning' && visibleWarningCount === 0 && errorCount === 0
+      ? 'success'
+      : compilePhase === 'success' && visibleWarningCount > 0 && errorCount === 0
+        ? 'warning'
+        : compilePhase;
 
   return (
     <LiquidGlassProvider
@@ -697,12 +712,12 @@ export function App() {
                 settings={settings}
                 hasEngine={Boolean(engineStatus?.activeEngine)}
                 engineId={engineStatus?.activeEngine ?? null}
-                compilePhase={compilePhase}
+                compilePhase={effectiveCompilePhase}
                 isCompiling={isCompiling}
                 compileMessage={compileMessage}
                 lastDurationMs={lastDurationMs}
                 errorCount={errorCount}
-                warningCount={warningCount}
+                warningCount={visibleWarningCount}
                 installProgress={installProgress}
                 updateState={updateState}
                 onToggleSidebar={() => setSidebarOpen((v) => !v)}
@@ -787,6 +802,7 @@ export function App() {
                       filePath={activeFile}
                       settings={settings}
                       diagnostics={diagnostics}
+                      ignoreWarnings={settings.ignoreWarnings}
                       onChange={handleEditorChange}
                       onSave={() => runCompile()}
                       onForwardSync={handleForwardSync}
@@ -822,7 +838,7 @@ export function App() {
                   <PdfPreview
                     ref={previewRef}
                     pdfData={pdfData}
-                    compilePhase={compilePhase}
+                    compilePhase={effectiveCompilePhase}
                     pdfLoadError={pdfLoadError}
                     onPdfLoadStateChange={handlePdfLoadStateChange}
                     isCompiling={isCompiling}

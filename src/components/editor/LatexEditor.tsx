@@ -144,6 +144,7 @@ interface LatexEditorProps {
   filePath: string;
   settings: AppSettings;
   diagnostics: DiagnosticItem[];
+  ignoreWarnings?: boolean;
   onChange: (val: string) => void;
   onSave: () => void;
   onForwardSync: (line: number, coords: { x: number; y: number } | null) => void;
@@ -164,6 +165,7 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
       filePath,
       settings,
       diagnostics,
+      ignoreWarnings,
       onChange,
       onSave,
       onForwardSync,
@@ -540,13 +542,15 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
       });
     }, [focusEnabled]);
 
-    // Push compiler diagnostics inline
+    // Push compiler diagnostics inline (hide yellow warnings when ignoreWarnings is active)
+    const effectiveIgnoreWarnings = ignoreWarnings ?? settings.ignoreWarnings;
     useEffect(() => {
       const view = viewRef.current;
       if (!view) return;
       const normalizedTarget = filePath.replace(/\\/g, '/').toLowerCase();
       const cmDiags: Diagnostic[] = [];
       for (const d of diagnostics) {
+        if (effectiveIgnoreWarnings && d.severity === 'warning') continue;
         const df = d.file.replace(/\\/g, '/').toLowerCase();
         if (df !== normalizedTarget) continue;
         const safeLine = Math.min(Math.max(1, d.line), view.state.doc.lines);
@@ -559,7 +563,7 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
         });
       }
       view.dispatch(setDiagnostics(view.state, cmDiags));
-    }, [diagnostics, filePath]);
+    }, [diagnostics, filePath, effectiveIgnoreWarnings]);
 
     // Interactive pick-insert capture handlers (preempts KaTeX widget mousedown & text selection)
     useEffect(() => {

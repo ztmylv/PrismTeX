@@ -145,6 +145,7 @@ export interface AppSettings {
   codeFolding: boolean;
   katexPreview: boolean;
   mathPreviewMode: MathPreviewMode;
+  ignoreWarnings: boolean;
   githubToken?: string;
 }
 
@@ -179,6 +180,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   codeFolding: true,
   katexPreview: true,
   mathPreviewMode: 'live',
+  ignoreWarnings: false,
   githubToken: '',
 };
 

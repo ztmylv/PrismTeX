@@ -764,13 +764,18 @@ export function DisplaySettingsDrawer({
                   <div className="space-y-0.5 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg-pill)] p-1.5">
                     {(
                       [
-                        ['ligatures', '字体连字'],
-                        ['wordWrap', '自动换行'],
-                        ['lineNumbers', '显示行号'],
-                        ['indentGuides', '缩进参考线'],
-                        ['codeFolding', '代码折叠'],
+                        ['ligatures', '字体连字', undefined],
+                        ['wordWrap', '自动换行', undefined],
+                        ['lineNumbers', '显示行号', undefined],
+                        ['indentGuides', '缩进参考线', undefined],
+                        ['codeFolding', '代码折叠', undefined],
+                        [
+                          'ignoreWarnings',
+                          '忽略黄色警告',
+                          '隐藏编译警告提示与行内警告标记，仅保留错误提示',
+                        ],
                       ] as const
-                    ).map(([key, label]) => {
+                    ).map(([key, label, tooltip]) => {
                       const on = Boolean(settings[key]);
                       return (
                         <button
@@ -778,6 +783,7 @@ export function DisplaySettingsDrawer({
                           type="button"
                           role="switch"
                           aria-checked={on}
+                          title={tooltip}
                           onClick={() => onUpdate({ [key]: !on })}
                           className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--glass-bg-pill-hover)]"
                         >

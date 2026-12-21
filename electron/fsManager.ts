@@ -121,6 +121,10 @@ export function loadSettings(): AppSettings {
       merged.mathPreviewMode = DEFAULT_SETTINGS.mathPreviewMode;
     }
 
+    // Preserve/default ignoreWarnings cleanly
+    merged.ignoreWarnings =
+      typeof parsed.ignoreWarnings === 'boolean' ? parsed.ignoreWarnings : DEFAULT_SETTINGS.ignoreWarnings;
+
     return merged;
   } catch {
     return { ...DEFAULT_SETTINGS, auroraColors: [...DEFAULT_SETTINGS.auroraColors] };
