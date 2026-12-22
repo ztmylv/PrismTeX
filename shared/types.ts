@@ -86,6 +86,64 @@ export interface WorkspaceInfo {
   files: FileNode[];
 }
 
+export type ProjectCompileStatus = 'uncompiled' | 'success' | 'warning' | 'error';
+
+export interface ProjectRecord {
+  id: string;
+  name: string;
+  rootPath: string;
+  mainFile: string;
+  lastActiveFile: string;
+  openTabs: string[];
+  tags: string[];
+  pinned: boolean;
+  notes: string;
+  createdAt: number;
+  lastOpenedAt: number;
+  lastCompiledAt: number | null;
+  lastCompileStatus: ProjectCompileStatus;
+  exists: boolean;
+  texFileCount: number;
+  totalFileCount: number;
+  previewFiles: string[];
+  isDemo?: boolean;
+}
+
+export interface ProjectRegistryState {
+  projects: ProjectRecord[];
+  lastProjectId: string | null;
+}
+
+export interface ProjectUpdatePatch {
+  name?: string;
+  tags?: string[];
+  pinned?: boolean;
+  notes?: string;
+  mainFile?: string;
+}
+
+export interface ProjectSessionPatch {
+  mainFile?: string;
+  lastActiveFile?: string;
+  openTabs?: string[];
+}
+
+export interface OpenProjectResult {
+  workspace: WorkspaceInfo;
+  project: ProjectRecord;
+  activeFile: string;
+  openTabs: string[];
+  fallbackUsed?: boolean;
+  fallbackNotice?: string;
+}
+
+export interface CreateTemplateProjectOptions {
+  templateId: TemplateId;
+  name?: string;
+  targetDir?: string;
+  chooseDirectory?: boolean;
+}
+
 export type AppTheme = 'dark' | 'light';
 export type EditorThemeId = 'obsidian-glass' | 'aurora-dusk' | 'glacier-light' | 'nordic-mist';
 export type DisplayModePreset = 'standard' | 'focus' | 'zen';
@@ -255,6 +313,20 @@ export interface PrismTexApi {
   settings: {
     load: () => Promise<AppSettings>;
     save: (settings: AppSettings) => Promise<void>;
+  };
+  projects: {
+    list: () => Promise<ProjectRegistryState>;
+    getInitialWorkspace: () => Promise<OpenProjectResult>;
+    openById: (projectId: string, preferredFile?: string) => Promise<OpenProjectResult | null>;
+    importFolder: () => Promise<{ project: ProjectRecord; workspace: WorkspaceInfo } | null>;
+    createFromTemplate: (opts: CreateTemplateProjectOptions) => Promise<OpenProjectResult | null>;
+    registerWorkspace: (rootPath: string, mainFile?: string, name?: string) => Promise<ProjectRecord>;
+    updateMeta: (projectId: string, patch: ProjectUpdatePatch) => Promise<ProjectRecord | null>;
+    saveSession: (projectId: string, session: ProjectSessionPatch) => Promise<void>;
+    recordCompile: (projectId: string, status: ProjectCompileStatus) => Promise<void>;
+    remove: (projectId: string) => Promise<ProjectRegistryState>;
+    relocate: (projectId: string) => Promise<ProjectRecord | null>;
+    revealInExplorer: (projectId: string) => Promise<boolean>;
   };
   updater: {
     getState: () => Promise<UpdateState>;

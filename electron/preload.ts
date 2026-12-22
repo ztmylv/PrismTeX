@@ -2,8 +2,12 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type {
   AppSettings,
   CompileRequest,
+  CreateTemplateProjectOptions,
   InstallProgress,
   PrismTexApi,
+  ProjectCompileStatus,
+  ProjectSessionPatch,
+  ProjectUpdatePatch,
   TemplateId,
   UpdateState,
 } from '../shared/types';
@@ -62,6 +66,26 @@ const api: PrismTexApi = {
   settings: {
     load: () => ipcRenderer.invoke('settings:load'),
     save: (settings: AppSettings) => ipcRenderer.invoke('settings:save', settings),
+  },
+  projects: {
+    list: () => ipcRenderer.invoke('projects:list'),
+    getInitialWorkspace: () => ipcRenderer.invoke('projects:get-initial'),
+    openById: (projectId: string, preferredFile?: string) =>
+      ipcRenderer.invoke('projects:open-by-id', projectId, preferredFile),
+    importFolder: () => ipcRenderer.invoke('projects:import-folder'),
+    createFromTemplate: (opts: CreateTemplateProjectOptions) =>
+      ipcRenderer.invoke('projects:create-template', opts),
+    registerWorkspace: (rootPath: string, mainFile?: string, name?: string) =>
+      ipcRenderer.invoke('projects:register', rootPath, mainFile, name),
+    updateMeta: (projectId: string, patch: ProjectUpdatePatch) =>
+      ipcRenderer.invoke('projects:update-meta', projectId, patch),
+    saveSession: (projectId: string, session: ProjectSessionPatch) =>
+      ipcRenderer.invoke('projects:save-session', projectId, session),
+    recordCompile: (projectId: string, status: ProjectCompileStatus) =>
+      ipcRenderer.invoke('projects:record-compile', projectId, status),
+    remove: (projectId: string) => ipcRenderer.invoke('projects:remove', projectId),
+    relocate: (projectId: string) => ipcRenderer.invoke('projects:relocate', projectId),
+    revealInExplorer: (projectId: string) => ipcRenderer.invoke('projects:reveal', projectId),
   },
   updater: {
     getState: () => ipcRenderer.invoke('updater:get-state'),

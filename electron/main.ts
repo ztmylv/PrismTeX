@@ -1,7 +1,16 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AppSettings, CompileRequest, EngineId, TemplateId } from '../shared/types';
+import type {
+  AppSettings,
+  CompileRequest,
+  CreateTemplateProjectOptions,
+  EngineId,
+  ProjectCompileStatus,
+  ProjectSessionPatch,
+  ProjectUpdatePatch,
+  TemplateId,
+} from '../shared/types';
 import {
   cancelCompile,
   compileLatex,
@@ -22,6 +31,21 @@ import {
   pickExecutableDialog,
   saveSettings,
 } from './fsManager';
+import {
+  createTemplateProject,
+  getInitialWorkspace,
+  importProjectFolder,
+  listProjects,
+  openProjectById,
+  recordProjectCompile,
+  registerWorkspace,
+  relocateProject,
+  removeProject,
+  revealProjectInExplorer,
+  saveProjectSession,
+  setProjectDataDir,
+  updateProjectMeta,
+} from './projectManager';
 import {
   checkForUpdates,
   downloadUpdate,
@@ -175,6 +199,32 @@ function registerIpc() {
   ipcMain.handle('settings:load', () => loadSettings());
   ipcMain.handle('settings:save', (_e, settings: AppSettings) => saveSettings(settings));
 
+  // Projects (Glass Archive registry)
+  ipcMain.handle('projects:list', () => listProjects());
+  ipcMain.handle('projects:get-initial', () => getInitialWorkspace());
+  ipcMain.handle('projects:open-by-id', (_e, projectId: string, preferredFile?: string) =>
+    openProjectById(projectId, preferredFile)
+  );
+  ipcMain.handle('projects:import-folder', () => importProjectFolder());
+  ipcMain.handle('projects:create-template', (_e, opts: CreateTemplateProjectOptions) =>
+    createTemplateProject(opts)
+  );
+  ipcMain.handle('projects:register', (_e, rootPath: string, mainFile?: string, name?: string) =>
+    registerWorkspace(rootPath, mainFile, name)
+  );
+  ipcMain.handle('projects:update-meta', (_e, projectId: string, patch: ProjectUpdatePatch) =>
+    updateProjectMeta(projectId, patch)
+  );
+  ipcMain.handle('projects:save-session', (_e, projectId: string, session: ProjectSessionPatch) =>
+    saveProjectSession(projectId, session)
+  );
+  ipcMain.handle('projects:record-compile', (_e, projectId: string, status: ProjectCompileStatus) =>
+    recordProjectCompile(projectId, status)
+  );
+  ipcMain.handle('projects:remove', (_e, projectId: string) => removeProject(projectId));
+  ipcMain.handle('projects:relocate', (_e, projectId: string) => relocateProject(projectId));
+  ipcMain.handle('projects:reveal', (_e, projectId: string) => revealProjectInExplorer(projectId));
+
   // Auto-Updater
   ipcMain.handle('updater:get-state', () => getUpdateState());
   ipcMain.handle('updater:check', () => checkForUpdates());
@@ -186,6 +236,7 @@ function registerIpc() {
 
 app.whenReady().then(() => {
   setUserDataDir(app.getPath('userData'));
+  setProjectDataDir(app.getPath('userData'));
   initUpdater(() => mainWindow);
   registerIpc();
   createWindow();

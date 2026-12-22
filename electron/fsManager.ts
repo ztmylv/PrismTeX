@@ -139,7 +139,12 @@ export function saveSettings(settings: AppSettings): void {
 
 export function listFileTree(dirPath: string, depth = 0): FileNode[] {
   if (depth > 4 || !fs.existsSync(dirPath)) return [];
-  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  } catch {
+    return [];
+  }
   const nodes: FileNode[] = [];
 
   for (const entry of entries) {
@@ -170,7 +175,7 @@ export function listFileTree(dirPath: string, depth = 0): FileNode[] {
   return nodes;
 }
 
-function pickMainTexFile(rootPath: string, files: FileNode[]): string {
+export function pickMainTexFile(rootPath: string, files: FileNode[]): string {
   const texFiles: string[] = [];
   const walk = (list: FileNode[]) => {
     for (const item of list) {
@@ -194,6 +199,42 @@ function pickMainTexFile(rootPath: string, files: FileNode[]): string {
   }
 
   return texFiles[0] || path.join(rootPath, 'main.tex');
+}
+
+export function openWorkspaceAtPath(rootPath: string, preferredMainFile?: string): WorkspaceInfo | null {
+  if (!rootPath) return null;
+  const resolvedRoot = path.resolve(rootPath);
+  try {
+    if (!fs.existsSync(resolvedRoot) || !fs.statSync(resolvedRoot).isDirectory()) {
+      return null;
+    }
+    const files = listFileTree(resolvedRoot);
+    let mainFile = '';
+
+    if (preferredMainFile && preferredMainFile.trim().length > 0) {
+      const candidate = path.isAbsolute(preferredMainFile)
+        ? path.resolve(preferredMainFile)
+        : path.resolve(resolvedRoot, preferredMainFile);
+      const rel = path.relative(resolvedRoot, candidate);
+      const isInside = rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+      if (isInside && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        mainFile = candidate;
+      }
+    }
+
+    if (!mainFile) {
+      mainFile = pickMainTexFile(resolvedRoot, files);
+    }
+
+    return {
+      rootPath: resolvedRoot,
+      name: path.basename(resolvedRoot),
+      mainFile,
+      files,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function getDemoWorkspace(): WorkspaceInfo {

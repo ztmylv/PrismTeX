@@ -27,7 +27,8 @@ electron/                       # Bundled to dist-electron/*.cjs via esbuild
   compiler.ts                   # Multi-engine detection, managed Tectonic downloader, compile runner, SyncTeX cache
   synctex.ts                    # Pure TypeScript .synctex.gz / .synctex parser (forward & inverse sync)
   logParser.ts                  # Parses Tectonic, -file-line-error, classic TeX `!`, and box/LaTeX warnings
-  fsManager.ts                  # Demo workspace, open folder/file dialogs, file tree, templates, PDF export, backward-compatible settings persistence
+  fsManager.ts                  # Demo workspace, open folder/file dialogs, openWorkspaceAtPath, file tree, templates, PDF export, backward-compatible settings persistence
+  projectManager.ts             # Glass Archive project registry (projects.json atomic writes, live disk inspection, session restore, metadata-only remove, relocate)
   templates.ts                  # Built-in starter templates (academic, math-notes, chinese-xelatex)
   updater.ts                    # GitHub Releases auto-updater (ztmylv/PrismTeX): electron-updater + GitHub API fallback + optional PAT
 
@@ -35,6 +36,7 @@ src/
   styles/
     tokens.ts                   # 8 curated BackgroundPresets (BACKGROUND_PRESETS / BACKGROUND_PRESET_ORDER) & MOTION_TOKENS
     index.css                   # Fonts, KaTeX CSS, Tailwind v4, dual-theme CSS variables, @layer components glass surfaces & keyframes
+    glassArchive.css            # Glass Archive obsidian/alabaster dot-matrix & emerald liquid glass styles (@layer components)
   types/global.d.ts             # Window.prismtex ambient typing
   vite-env.d.ts                 # Vite client & legacy pdfjs-dist module typings
   components/
@@ -60,6 +62,11 @@ src/
       DisplaySettingsDrawer.tsx # React Portal popover anchored to TitleBar button; Appearance (background + glass optics) & Editor tabs
     preview/
       PdfPreview.tsx            # Legacy pdfjs-dist v5 viewer, zoom, dark invert, 7-state empty/error handling, Sync Mode click handler & highlight rects
+    projects/
+      GlassArchiveWebGL.tsx     # Low-power GLSL studio horizon, curved glass rail & caustic emerald glow tracking focus offset
+      GlassFolderCarousel.tsx   # 3D perspective fanned/curved glass folder carousel with import slot & keyboard/wheel navigation
+      GlassDossierDeck.tsx      # 3-column dossier inspection deck (timeline, emerald pocket metadata/tags/notes, file shortcuts)
+      ProjectManagerModal.tsx   # Portal-mounted Glass Archive Project Manager overlay (Ctrl+Shift+P), filter bar, grid view & template creator
     workspace/
       TitleBar.tsx              # Frameless 3-column grid titlebar, PrismLogo, borderless tabs (layoutId), centered status island & controls
       WorkspaceSidebar.tsx      # Default-collapsed multi-file sidebar & templates
@@ -110,12 +117,17 @@ electron-builder.yml            # Windows x64 NSIS packaging (release/PrismTeX-S
    - **Layer 1 (Background)**: `BackgroundType` (`aurora` | `gradient` | `solid`) + 8 `BackgroundPresetId` presets (`obsidian`, `graphite`, `midnight`, `ocean`, `arctic`, `ivory`, `sage`, `lavender`) + custom solid HEX, 3 aurora colors, speed, brightness, and saturation; `gradient` and `solid` run zero WebGL/RAF loops, and `aurora` throttles in `focus`/`zen` modes.
    - **Layer 2 (Content Panes)**: `.glass-content-pane` stays optically flat — **never distort code editor text or PDF canvas pixels**.
    - **Layer 3 (Floating Chrome)**: Floating pills, popovers, and modals use `<LiquidGlass refractive>` with rim-only bevel displacement and live `glassOpacity` / `glassBlur` / `glassRefraction` controls.
-   - Floating overlays (`DisplaySettingsDrawer`, `FormulaEditorModal`, `FormulaPickBanner`, `EngineSetupModal`, `UpdateModal`) MUST render via `createPortal(..., document.body)` with `position: fixed`, adaptive light/dark `.modal-backdrop-scrim` contrast for legibility across light and dark themes, viewport clamping, click-outside & `Escape` dismissal, and focus restoration so they never squeeze `<main>`.
-6. **Lightweight Workspace Chrome & Restraint**:
+   - Floating overlays (`DisplaySettingsDrawer`, `FormulaEditorModal`, `FormulaPickBanner`, `EngineSetupModal`, `UpdateModal`, `ProjectManagerModal`) MUST render via `createPortal(..., document.body)` with `position: fixed`, adaptive light/dark `.modal-backdrop-scrim` contrast for legibility across light and dark themes, viewport clamping, click-outside & `Escape` dismissal, and focus restoration so they never squeeze `<main>`.
+6. **Glass Archive Project Management System**:
+   - Persistent `projects.json` registry in `%APPDATA%\prismtex` (overridable via `PRISMTEX_TEST_DATA_DIR`) using atomic writes and deterministic SHA-1 16-char project IDs exposed under the `projects` IPC namespace (`window.prismtex.projects.*`).
+   - Remembers the last opened project, active file, open tabs, and main `.tex` entry across restarts (`getInitialWorkspace`), gracefully falling back to the demo workspace with a non-intrusive toast if the last folder was moved or deleted.
+   - Safe metadata-only removal (`removeProject` never deletes files on disk), relocate with ID collision merge, reveal in Explorer, live disk file inspection, pinned-first sorting, compile status tracking (`success` / `warning` / `error` / `uncompiled`), and template creation (`academic`, `math-notes`, `chinese-xelatex`).
+   - Accessible via the TitleBar project archive trigger next to `PrismLogo`, the sidebar `项目中心` button, or `Ctrl+Shift+P`.
+7. **Lightweight Workspace Chrome & Restraint**:
    - Borderless file tabs with `layoutId` active indicator and fixed close-button width (zero hover layout shift); drift-free `GlassButton` across all toolbars.
    - No redundant editor pane status bar; diagnostics bar (``Ctrl+` ``) and file sidebar stay collapsed by default.
    - PDF preview includes **Dark Mode Smart Invert** (`.pdf-canvas-invert`).
-7. **Windows Installer Packaging & Public GitHub Releases Auto-Updater**:
+8. **Windows Installer Packaging & Public GitHub Releases Auto-Updater**:
    - `npm run dist:win` packages a Windows x64 NSIS installer via `electron-builder.yml` using `build/icon.ico`, outputting `release/PrismTeX-Setup-${version}.exe`, `release/latest.yml`, and `release/PrismTeX-Setup-${version}.exe.blockmap`.
    - `electron/updater.ts` + `UpdateModal.tsx` check the public `ztmylv/PrismTeX` GitHub Releases with zero token required via `electron-updater` when packaged and fall back to the GitHub Releases API in dev/unpackaged mode (retaining optional local `githubToken` PAT support for private forks/mirrors).
    - `.github/workflows/release.yml` automatically builds and publishes Windows NSIS artifacts whenever a `v*.*.*` tag is pushed (or via `workflow_dispatch`).

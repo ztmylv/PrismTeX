@@ -8,6 +8,7 @@ import {
   Crosshair,
   Eye,
   FileCode2,
+  Layers,
   Minus,
   Moon,
   PanelLeft,
@@ -38,6 +39,8 @@ export interface TitleBarProps {
   activeFile: string;
   dirtyFiles: Set<string>;
   sidebarOpen: boolean;
+  projectManagerOpen?: boolean;
+  projectCount?: number;
   displaySettingsOpen: boolean;
   formulaModalOpen?: boolean;
   displayBtnRef: React.RefObject<HTMLButtonElement | null>;
@@ -55,6 +58,7 @@ export interface TitleBarProps {
   installProgress: InstallProgress | null;
   updateState?: UpdateState | null;
   onToggleSidebar: () => void;
+  onOpenProjectManager: () => void;
   onSelectTab: (filePath: string) => void;
   onCloseTab: (filePath: string) => void;
   onLayoutChange: (mode: LayoutMode) => void;
@@ -103,6 +107,25 @@ export function TitleBar(props: TitleBarProps) {
         </GlassButton>
 
         <PrismLogo className="pr-1" />
+
+        <GlassButton
+          active={props.projectManagerOpen}
+          size="sm"
+          onClick={props.onOpenProjectManager}
+          title={`项目管理中心 (Ctrl+Shift+P)${props.projectCount ? ` · ${props.projectCount} 个项目` : ''}`}
+          aria-label="打开项目管理中心"
+          aria-expanded={props.projectManagerOpen}
+          className="h-7 max-w-[168px] shrink-0 gap-1.5 px-2"
+        >
+          <Layers className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]"
+          />
+          <span className="hidden truncate text-[11.5px] font-medium lg:inline">
+            {props.workspaceName}
+          </span>
+        </GlassButton>
 
         <div className="h-3.5 w-px shrink-0 bg-[var(--divider)]" />
 

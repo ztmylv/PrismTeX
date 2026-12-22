@@ -10,6 +10,7 @@ import {
   Folder,
   FolderOpen,
   Image as ImageIcon,
+  Layers,
   Play,
 } from 'lucide-react';
 import type { FileNode, TemplateId, WorkspaceInfo } from '../../../shared/types';
@@ -21,6 +22,7 @@ export interface WorkspaceSidebarProps {
   activeFile: string;
   onOpenFolder: () => void;
   onOpenFile: () => void;
+  onOpenProjectManager: () => void;
   onSelectFile: (filePath: string) => void;
   onSetMainFile: (filePath: string) => void;
   onCreateFile: (name: string) => void;
@@ -139,6 +141,7 @@ export function WorkspaceSidebar({
   activeFile,
   onOpenFolder,
   onOpenFile,
+  onOpenProjectManager,
   onSelectFile,
   onSetMainFile,
   onCreateFile,
@@ -175,6 +178,15 @@ export function WorkspaceSidebar({
               {workspace?.name || '工作区'}
             </span>
             <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={onOpenProjectManager}
+                title="项目管理中心 (Ctrl+Shift+P)"
+                aria-label="打开项目管理中心"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--glass-bg-pill-hover)] hover:text-emerald-400"
+              >
+                <Layers className="h-3.5 w-3.5" />
+              </button>
               <button
                 type="button"
                 onClick={() => setCreating((v) => !v)}

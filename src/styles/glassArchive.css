@@ -1,0 +1,441 @@
+@layer components {
+  .ga-root {
+    --ga-bg: #05070a;
+    --ga-dot: rgba(255, 255, 255, 0.085);
+    --ga-text: rgba(244, 248, 252, 0.96);
+    --ga-text-sub: rgba(196, 208, 222, 0.78);
+    --ga-text-muted: rgba(140, 156, 176, 0.62);
+    --ga-emerald: #10b981;
+    --ga-emerald-bright: #34d399;
+    --ga-emerald-soft: rgba(16, 185, 129, 0.18);
+    --ga-emerald-border: rgba(52, 211, 153, 0.44);
+    --ga-emerald-glow: rgba(16, 185, 129, 0.34);
+    --ga-surface: rgba(16, 21, 28, 0.56);
+    --ga-surface-strong: rgba(13, 18, 25, 0.80);
+    --ga-surface-hover: rgba(255, 255, 255, 0.10);
+    --ga-border: rgba(255, 255, 255, 0.11);
+    --ga-border-strong: rgba(255, 255, 255, 0.22);
+    --ga-rim-top: rgba(255, 255, 255, 0.30);
+    --ga-folder-top: rgba(236, 242, 248, 0.24);
+    --ga-folder-mid: rgba(206, 216, 228, 0.11);
+    --ga-folder-bot: rgba(18, 24, 32, 0.36);
+    --ga-folder-sheet: rgba(235, 243, 250, 0.18);
+    --ga-folder-sheet-border: rgba(255, 255, 255, 0.22);
+    --ga-deck-bg: rgba(12, 16, 22, 0.66);
+    --ga-pocket-bg: linear-gradient(
+      165deg,
+      rgba(22, 118, 86, 0.46) 0%,
+      rgba(12, 68, 52, 0.58) 52%,
+      rgba(8, 36, 29, 0.72) 100%
+    );
+    --ga-callout-bg: linear-gradient(
+      145deg,
+      rgba(232, 242, 238, 0.82) 0%,
+      rgba(206, 228, 218, 0.66) 65%,
+      rgba(176, 226, 206, 0.58) 100%
+    );
+    --ga-callout-text: #0b1914;
+    --ga-callout-muted: rgba(11, 25, 20, 0.64);
+    --ga-scrim: rgba(4, 6, 9, 0.76);
+    --ga-scroll: rgba(255, 255, 255, 0.16);
+    --ga-scroll-hover: rgba(52, 211, 153, 0.42);
+    color: var(--ga-text);
+    background-color: var(--ga-bg);
+  }
+
+  .ga-root[data-archive-theme="light"] {
+    --ga-bg: #eef2f6;
+    --ga-dot: rgba(15, 23, 42, 0.085);
+    --ga-text: rgba(12, 20, 32, 0.96);
+    --ga-text-sub: rgba(30, 44, 62, 0.80);
+    --ga-text-muted: rgba(68, 86, 108, 0.66);
+    --ga-emerald: #059669;
+    --ga-emerald-bright: #10b981;
+    --ga-emerald-soft: rgba(5, 150, 105, 0.14);
+    --ga-emerald-border: rgba(5, 150, 105, 0.42);
+    --ga-emerald-glow: rgba(16, 185, 129, 0.24);
+    --ga-surface: rgba(255, 255, 255, 0.64);
+    --ga-surface-strong: rgba(255, 255, 255, 0.86);
+    --ga-surface-hover: rgba(15, 23, 42, 0.07);
+    --ga-border: rgba(15, 23, 42, 0.11);
+    --ga-border-strong: rgba(15, 23, 42, 0.20);
+    --ga-rim-top: rgba(255, 255, 255, 0.92);
+    --ga-folder-top: rgba(255, 255, 255, 0.82);
+    --ga-folder-mid: rgba(238, 244, 250, 0.56);
+    --ga-folder-bot: rgba(208, 220, 232, 0.46);
+    --ga-folder-sheet: rgba(255, 255, 255, 0.86);
+    --ga-folder-sheet-border: rgba(15, 23, 42, 0.10);
+    --ga-deck-bg: rgba(255, 255, 255, 0.68);
+    --ga-pocket-bg: linear-gradient(
+      165deg,
+      rgba(16, 185, 129, 0.28) 0%,
+      rgba(232, 248, 242, 0.82) 56%,
+      rgba(216, 242, 232, 0.88) 100%
+    );
+    --ga-callout-bg: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.92) 0%,
+      rgba(236, 250, 244, 0.86) 100%
+    );
+    --ga-callout-text: #06251b;
+    --ga-callout-muted: rgba(6, 37, 27, 0.62);
+    --ga-scrim: rgba(226, 234, 242, 0.62);
+    --ga-scroll: rgba(15, 23, 42, 0.16);
+    --ga-scroll-hover: rgba(5, 150, 105, 0.42);
+  }
+
+  /* Studio micro-dot matrix backdrop */
+  .ga-dot-matrix {
+    background-image: radial-gradient(var(--ga-dot) 1px, transparent 1px);
+    background-size: 20px 20px;
+    mask-image: radial-gradient(ellipse 88% 82% at 50% 44%, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.35) 68%, transparent 100%);
+  }
+
+  /* Top floating Liquid Glass capsule button/container */
+  .ga-capsule {
+    background: var(--ga-surface);
+    border: 1px solid var(--ga-border);
+    backdrop-filter: blur(18px) saturate(155%);
+    box-shadow:
+      inset 0 1px 0 var(--ga-rim-top),
+      inset 0 -0.5px 0 rgba(255, 255, 255, 0.05),
+      0 8px 24px -10px rgba(0, 0, 0, 0.42);
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 180ms ease;
+  }
+
+  .ga-capsule:hover {
+    background: var(--ga-surface-hover);
+    border-color: var(--ga-border-strong);
+  }
+
+  .ga-capsule-active {
+    background: var(--ga-emerald-soft);
+    border-color: var(--ga-emerald-border);
+    color: var(--ga-emerald-bright);
+    box-shadow:
+      inset 0 1px 0 rgba(167, 243, 208, 0.38),
+      0 0 22px -6px var(--ga-emerald-glow);
+  }
+
+  .ga-root[data-archive-theme="light"] .ga-capsule-active {
+    color: #047857;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.85),
+      0 6px 18px -6px rgba(5, 150, 105, 0.28);
+  }
+
+  /* Elevated popover & template sub-modal */
+  .ga-popover {
+    background: var(--ga-surface-strong);
+    border: 1px solid var(--ga-border-strong);
+    backdrop-filter: blur(26px) saturate(165%);
+    box-shadow:
+      inset 0 1px 0 var(--ga-rim-top),
+      0 22px 56px -14px rgba(0, 0, 0, 0.58);
+  }
+
+  /* Primary Emerald CTA pill */
+  .ga-emerald-cta {
+    background: linear-gradient(180deg, #16c48a 0%, #0d9668 100%);
+    border: 1px solid rgba(167, 243, 208, 0.48);
+    color: #f4fffb;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.42),
+      0 6px 20px -4px rgba(16, 185, 129, 0.52);
+    transition: filter 150ms ease, transform 120ms ease, box-shadow 180ms ease;
+  }
+
+  .ga-emerald-cta:hover {
+    filter: brightness(1.07);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.52),
+      0 10px 26px -4px rgba(16, 185, 129, 0.62);
+  }
+
+  .ga-emerald-cta:active {
+    transform: scale(0.975);
+  }
+
+  /* 3D Fanned Glass Folder */
+  .ga-folder-card {
+    background: linear-gradient(
+      152deg,
+      var(--ga-folder-top) 0%,
+      var(--ga-folder-mid) 44%,
+      var(--ga-folder-bot) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-top-color: rgba(255, 255, 255, 0.46);
+    border-left-color: rgba(255, 255, 255, 0.36);
+    backdrop-filter: blur(18px) saturate(145%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.42),
+      inset 1px 0 0 rgba(255, 255, 255, 0.22),
+      inset -2px 0 8px rgba(0, 0, 0, 0.16),
+      0 22px 46px -14px rgba(0, 0, 0, 0.65);
+    transform-style: preserve-3d;
+  }
+
+  .ga-root[data-archive-theme="light"] .ga-folder-card {
+    border-color: rgba(255, 255, 255, 0.82);
+    border-right-color: rgba(15, 23, 42, 0.12);
+    border-bottom-color: rgba(15, 23, 42, 0.14);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      inset 1px 0 0 rgba(255, 255, 255, 0.72),
+      0 20px 42px -16px rgba(15, 23, 42, 0.24);
+  }
+
+  .ga-folder-card-active {
+    background: linear-gradient(
+      148deg,
+      rgba(52, 211, 153, 0.46) 0%,
+      rgba(16, 185, 129, 0.36) 46%,
+      rgba(6, 78, 59, 0.76) 100%
+    );
+    border: 1px solid rgba(110, 231, 183, 0.68);
+    border-top-color: rgba(209, 250, 229, 0.82);
+    border-left-color: rgba(167, 243, 208, 0.74);
+    backdrop-filter: blur(22px) saturate(180%);
+    box-shadow:
+      inset 0 1px 0 rgba(236, 253, 245, 0.65),
+      inset 2px 0 12px rgba(110, 231, 183, 0.28),
+      inset 0 -18px 28px rgba(4, 47, 36, 0.42),
+      0 0 56px -6px rgba(16, 185, 129, 0.48),
+      0 28px 60px -16px rgba(0, 0, 0, 0.72);
+  }
+
+  .ga-root[data-archive-theme="light"] .ga-folder-card-active {
+    background: linear-gradient(
+      148deg,
+      rgba(52, 211, 153, 0.56) 0%,
+      rgba(16, 185, 129, 0.38) 54%,
+      rgba(5, 122, 85, 0.48) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.82),
+      0 0 42px -6px rgba(16, 185, 129, 0.38),
+      0 26px 52px -16px rgba(6, 78, 59, 0.30);
+  }
+
+  .ga-folder-sheet {
+    background: linear-gradient(170deg, var(--ga-folder-sheet) 0%, transparent 100%);
+    border: 1px solid var(--ga-folder-sheet-border);
+  }
+
+  .ga-folder-import-slot {
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%);
+    border: 1px dashed var(--ga-border-strong);
+    backdrop-filter: blur(12px);
+    transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+  }
+
+  .ga-folder-import-slot:hover {
+    border-color: var(--ga-emerald-border);
+    background: var(--ga-emerald-soft);
+    box-shadow: 0 0 28px -8px var(--ga-emerald-glow);
+  }
+
+  /* Floating frosted callout card beside active folder */
+  .ga-folder-callout {
+    background: var(--ga-callout-bg);
+    color: var(--ga-callout-text);
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(22px) saturate(160%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.90),
+      inset 0 -1px 0 rgba(16, 185, 129, 0.24),
+      0 18px 42px -12px rgba(0, 0, 0, 0.56),
+      0 0 26px -10px rgba(52, 211, 153, 0.36);
+  }
+
+  /* Lower 3-column Dossier Deck */
+  .ga-side-deck {
+    background: var(--ga-deck-bg);
+    border: 1px solid var(--ga-border);
+    backdrop-filter: blur(20px) saturate(140%);
+    box-shadow:
+      inset 0 1px 0 var(--ga-rim-top),
+      0 20px 50px -20px rgba(0, 0, 0, 0.62);
+  }
+
+  .ga-dossier-back-sheet {
+    background: linear-gradient(
+      175deg,
+      rgba(167, 243, 208, 0.16) 0%,
+      rgba(16, 185, 129, 0.12) 48%,
+      rgba(8, 44, 34, 0.38) 100%
+    );
+    border: 1px solid rgba(110, 231, 183, 0.26);
+    border-top-color: rgba(209, 250, 229, 0.42);
+    backdrop-filter: blur(14px) saturate(150%);
+    box-shadow:
+      inset 0 1px 0 rgba(236, 253, 245, 0.32),
+      0 12px 28px -12px rgba(0, 0, 0, 0.50);
+  }
+
+  .ga-root[data-archive-theme="light"] .ga-dossier-back-sheet {
+    background: linear-gradient(
+      175deg,
+      rgba(255, 255, 255, 0.80) 0%,
+      rgba(218, 246, 236, 0.68) 100%
+    );
+    border-color: rgba(16, 185, 129, 0.28);
+  }
+
+  .ga-dossier-pocket {
+    background: var(--ga-pocket-bg);
+    border: 1px solid rgba(110, 231, 183, 0.46);
+    border-top-color: rgba(209, 250, 229, 0.68);
+    backdrop-filter: blur(26px) saturate(175%);
+    box-shadow:
+      inset 0 1px 0 rgba(236, 253, 245, 0.48),
+      inset 0 -1px 0 rgba(16, 185, 129, 0.16),
+      0 0 64px -18px rgba(16, 185, 129, 0.36),
+      0 28px 64px -18px rgba(0, 0, 0, 0.66);
+  }
+
+  .ga-root[data-archive-theme="light"] .ga-dossier-pocket {
+    border-color: rgba(5, 150, 105, 0.38);
+    border-top-color: rgba(255, 255, 255, 0.90);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      0 0 48px -18px rgba(16, 185, 129, 0.24),
+      0 24px 52px -18px rgba(6, 78, 59, 0.22);
+  }
+
+  .ga-dossier-highlight-strip {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.08) 100%);
+    border: 1px solid rgba(236, 253, 245, 0.34);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30);
+  }
+
+  .ga-root[data-archive-theme="light"] .ga-dossier-highlight-strip {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(236, 253, 245, 0.78) 100%);
+    border-color: rgba(5, 150, 105, 0.24);
+  }
+
+  .ga-grid-card {
+    background: var(--ga-surface);
+    border: 1px solid var(--ga-border);
+    backdrop-filter: blur(18px) saturate(145%);
+    box-shadow:
+      inset 0 1px 0 var(--ga-rim-top),
+      0 14px 36px -14px rgba(0, 0, 0, 0.48);
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 200ms ease;
+  }
+
+  .ga-grid-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--ga-emerald-border);
+    box-shadow:
+      inset 0 1px 0 rgba(167, 243, 208, 0.38),
+      0 0 30px -10px var(--ga-emerald-glow),
+      0 20px 44px -16px rgba(0, 0, 0, 0.56);
+  }
+
+  .ga-scroll::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  .ga-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .ga-scroll::-webkit-scrollbar-thumb {
+    background: var(--ga-scroll);
+    border-radius: 999px;
+  }
+  .ga-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--ga-scroll-hover);
+  }
+
+  /* Theme-aware semantic badges & accent text so both dark & light themes stay crisp */
+  .ga-accent-text {
+    color: #6ee7b7;
+  }
+  .ga-root[data-archive-theme="light"] .ga-accent-text {
+    color: #047857;
+  }
+
+  .ga-tag-chip {
+    background: rgba(52, 211, 153, 0.22);
+    border: 1px solid rgba(167, 243, 208, 0.42);
+    color: #ecfdf5;
+  }
+  .ga-root[data-archive-theme="light"] .ga-tag-chip {
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(5, 150, 105, 0.32);
+    color: #065f46;
+  }
+
+  .ga-menu-active {
+    background: rgba(16, 185, 129, 0.22);
+    color: #6ee7b7;
+  }
+  .ga-root[data-archive-theme="light"] .ga-menu-active {
+    background: rgba(5, 150, 105, 0.14);
+    color: #047857;
+  }
+
+  .ga-status-success {
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(52, 211, 153, 0.36);
+    color: #6ee7b7;
+  }
+  .ga-root[data-archive-theme="light"] .ga-status-success {
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(5, 150, 105, 0.32);
+    color: #047857;
+  }
+
+  .ga-status-warning {
+    background: rgba(245, 158, 11, 0.18);
+    border: 1px solid rgba(251, 191, 36, 0.40);
+    color: #fcd34d;
+  }
+  .ga-root[data-archive-theme="light"] .ga-status-warning {
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(217, 119, 6, 0.34);
+    color: #b45309;
+  }
+
+  .ga-status-error {
+    background: rgba(244, 63, 94, 0.18);
+    border: 1px solid rgba(251, 113, 133, 0.40);
+    color: #fda4af;
+  }
+  .ga-root[data-archive-theme="light"] .ga-status-error {
+    background: rgba(244, 63, 94, 0.12);
+    border: 1px solid rgba(225, 29, 72, 0.30);
+    color: #be123c;
+  }
+
+  .ga-status-never {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--ga-border);
+    color: var(--ga-text-sub);
+  }
+  .ga-root[data-archive-theme="light"] .ga-status-never {
+    background: rgba(15, 23, 42, 0.06);
+  }
+
+  .ga-subtle-field {
+    background: rgba(0, 0, 0, 0.20);
+    border: 1px solid var(--ga-border);
+    color: var(--ga-text);
+  }
+  .ga-root[data-archive-theme="light"] .ga-subtle-field {
+    background: rgba(255, 255, 255, 0.68);
+  }
+
+  .ga-danger-confirm {
+    background: rgba(244, 63, 94, 0.26);
+    border: 1px solid rgba(251, 113, 133, 0.56);
+    color: #ffe4e6;
+  }
+  .ga-root[data-archive-theme="light"] .ga-danger-confirm {
+    background: rgba(225, 29, 72, 0.14);
+    border: 1px solid rgba(225, 29, 72, 0.45);
+    color: #9f1239;
+  }
+}

@@ -1,16 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Minimize2 } from 'lucide-react';
+import { Minimize2, Sparkles, X } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
   type AppSettings,
   type BackgroundPresetId,
   type CompileUiPhase,
+  type CreateTemplateProjectOptions,
   type DiagnosticItem,
   type EngineId,
   type EngineStatus,
   type InstallProgress,
   type LayoutMode,
+  type OpenProjectResult,
+  type ProjectCompileStatus,
+  type ProjectRecord,
+  type ProjectUpdatePatch,
   type TemplateId,
   type UpdateState,
   type WorkspaceInfo,
@@ -34,10 +39,15 @@ import { DiagnosticsBar } from './components/workspace/DiagnosticsBar';
 import { EngineSetupModal } from './components/workspace/EngineSetupModal';
 import { UpdateModal } from './components/workspace/UpdateModal';
 import { TitleBar } from './components/workspace/TitleBar';
+import { ProjectManagerModal } from './components/projects/ProjectManagerModal';
 
 export function App() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [workspace, setWorkspace] = useState<WorkspaceInfo | null>(null);
+  const [projects, setProjects] = useState<ProjectRecord[]>([]);
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  const [projectManagerOpen, setProjectManagerOpen] = useState(false);
+  const [projectNotice, setProjectNotice] = useState<string | null>(null);
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeFile, setActiveFile] = useState('');
   const [fileContents, setFileContents] = useState<Record<string, string>>({});
@@ -101,8 +111,57 @@ export function App() {
   fileContentsRef.current = fileContents;
   const activeFileRef = useRef(activeFile);
   activeFileRef.current = activeFile;
+  const openTabsRef = useRef(openTabs);
+  openTabsRef.current = openTabs;
+  const dirtyFilesRef = useRef(dirtyFiles);
+  dirtyFilesRef.current = dirtyFiles;
+  const currentProjectIdRef = useRef<string | null>(currentProjectId);
+  currentProjectIdRef.current = currentProjectId;
+  const projectNoticeTimerRef = useRef<number | null>(null);
+  const sessionSaveTimerRef = useRef<number | null>(null);
+  const bootCompleteRef = useRef(false);
 
   const isZen = settings.displayMode === 'zen';
+
+  const refreshProjects = useCallback(async () => {
+    if (!window.prismtex?.projects) return;
+    try {
+      const state = await window.prismtex.projects.list();
+      setProjects(state.projects);
+    } catch {
+      // ignore transient registry read errors
+    }
+  }, []);
+
+  const showProjectNotice = useCallback((msg: string) => {
+    setProjectNotice(msg);
+    if (projectNoticeTimerRef.current) {
+      window.clearTimeout(projectNoticeTimerRef.current);
+    }
+    projectNoticeTimerRef.current = window.setTimeout(() => {
+      setProjectNotice(null);
+      projectNoticeTimerRef.current = null;
+    }, 6000);
+  }, []);
+
+  const flushDirtyBuffers = useCallback(async () => {
+    const dirty = dirtyFilesRef.current;
+    if (dirty.size === 0) return;
+    const contents = fileContentsRef.current;
+    for (const fPath of dirty) {
+      const text = contents[fPath];
+      if (text !== undefined) {
+        try {
+          await window.prismtex.fs.writeFile(fPath, text);
+        } catch {
+          // ignore write failures on missing/read-only files
+        }
+      }
+    }
+    const empty = new Set<string>();
+    dirtyFilesRef.current = empty;
+    setDirtyFiles(empty);
+  }, []);
 
   // Apply root theme attribute
   useEffect(() => {
@@ -198,12 +257,20 @@ export function App() {
     [formulaDraft.format, formulaDraft.latex]
   );
 
-  // Keyboard shortcuts: Ctrl+` diagnostics, Ctrl+Shift+M formula editor, Escape cancels pick mode
+  // Keyboard shortcuts: Ctrl+` diagnostics, Ctrl+Shift+M formula editor, Ctrl+Shift+P project archive, Escape cancels pick mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === '`') {
         e.preventDefault();
         setDiagnosticsOpen((v) => !v);
+      } else if (
+        !e.defaultPrevented &&
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        e.key.toLowerCase() === 'p'
+      ) {
+        e.preventDefault();
+        setProjectManagerOpen((v) => !v);
       } else if (
         !e.defaultPrevented &&
         (e.ctrlKey || e.metaKey) &&
@@ -263,10 +330,17 @@ export function App() {
   }, []);
 
   const runCompile = useCallback(
-    async (wsOverride?: WorkspaceInfo, overrideEngine?: EngineId, overridePath?: string) => {
+    async (
+      wsOverride?: WorkspaceInfo,
+      overrideEngine?: EngineId,
+      overridePath?: string,
+      projectIdOverride?: string | null
+    ) => {
       const ws = wsOverride ?? workspaceRef.current;
       if (!ws || !ws.mainFile) return;
 
+      const targetProjectId =
+        projectIdOverride !== undefined ? projectIdOverride : currentProjectIdRef.current;
       const runId = ++compileRunIdRef.current;
 
       // Persist open file buffers before compiling
@@ -279,7 +353,9 @@ export function App() {
         }
       }
       if (runId !== compileRunIdRef.current) return;
-      setDirtyFiles(new Set());
+      const emptyDirty = new Set<string>();
+      dirtyFilesRef.current = emptyDirty;
+      setDirtyFiles(emptyDirty);
 
       isCompilingRef.current = true;
       setIsCompiling(true);
@@ -326,6 +402,18 @@ export function App() {
         const hasWarning = nextDiagnostics.some((d) => d.severity === 'warning');
         lastCompileOutcomeRef.current = { hasError, hasWarning };
 
+        const compileStatus: ProjectCompileStatus = hasError
+          ? 'error'
+          : hasWarning
+            ? 'warning'
+            : 'success';
+        if (targetProjectId) {
+          window.prismtex.projects
+            .recordCompile(targetProjectId, compileStatus)
+            .then(() => refreshProjects())
+            .catch(() => {});
+        }
+
         if (res.success && res.pdfData && res.pdfData.length > 0) {
           setCompilePhase('loading-pdf');
           setPdfData(res.pdfData);
@@ -345,6 +433,12 @@ export function App() {
         setCompileLog(msg);
         lastCompileOutcomeRef.current = { hasError: true, hasWarning: false };
         setCompilePhase('compile-error');
+        if (targetProjectId) {
+          window.prismtex.projects
+            .recordCompile(targetProjectId, 'error')
+            .then(() => refreshProjects())
+            .catch(() => {});
+        }
         setDiagnostics([
           {
             id: 'compile-exception',
@@ -357,7 +451,7 @@ export function App() {
         ]);
       }
     },
-    []
+    [refreshProjects]
   );
 
   const handlePdfLoadStateChange = useCallback(
@@ -397,7 +491,7 @@ export function App() {
     []
   );
 
-  // Boot: load settings, detect engines, open demo workspace, compile once
+  // Boot: load settings, detect engines, restore last project workspace, compile once
   useEffect(() => {
     if (!window.prismtex) return;
 
@@ -417,27 +511,48 @@ export function App() {
     window.prismtex.updater.getState().then(setUpdateState).catch(() => {});
 
     (async () => {
-      const [loadedSettings, maxState, demoWs] = await Promise.all([
+      const [loadedSettings, maxState, initRes, registry] = await Promise.all([
         window.prismtex.settings.load(),
         window.prismtex.window.isMaximized(),
-        window.prismtex.fs.getDemoWorkspace(),
+        window.prismtex.projects.getInitialWorkspace(),
+        window.prismtex.projects.list(),
       ]);
       setSettings(loadedSettings);
       settingsRef.current = loadedSettings;
       setIsMaximized(maxState);
+      setProjects(registry.projects);
 
       const eng = await window.prismtex.engine.detect(loadedSettings.customEnginePath);
       setEngineStatus(eng);
 
-      const initialContent = await window.prismtex.fs.readFile(demoWs.mainFile);
-      setWorkspace(demoWs);
-      workspaceRef.current = demoWs;
-      setOpenTabs([demoWs.mainFile]);
-      setActiveFile(demoWs.mainFile);
-      setFileContents({ [demoWs.mainFile]: initialContent });
+      const ws = initRes.workspace;
+      const initialTabs = initRes.openTabs.length > 0 ? initRes.openTabs : [ws.mainFile];
+      const initialActive = initRes.activeFile || initialTabs[0] || ws.mainFile;
+      let initialContent = '';
+      try {
+        initialContent = await window.prismtex.fs.readFile(initialActive);
+      } catch {
+        initialContent = '';
+      }
+
+      setWorkspace(ws);
+      workspaceRef.current = ws;
+      setCurrentProjectId(initRes.project.id);
+      currentProjectIdRef.current = initRes.project.id;
+      setOpenTabs(initialTabs);
+      openTabsRef.current = initialTabs;
+      setActiveFile(initialActive);
+      activeFileRef.current = initialActive;
+      fileContentsRef.current = { [initialActive]: initialContent };
+      setFileContents({ [initialActive]: initialContent });
+      bootCompleteRef.current = true;
+
+      if (initRes.fallbackUsed && initRes.fallbackNotice) {
+        showProjectNotice(initRes.fallbackNotice);
+      }
 
       if (eng.activeEngine) {
-        runCompile(demoWs, loadedSettings.engine, loadedSettings.customEnginePath);
+        runCompile(ws, loadedSettings.engine, loadedSettings.customEnginePath, initRes.project.id);
       }
     })();
 
@@ -448,14 +563,42 @@ export function App() {
       unsubUpdater();
       if (autoCompileTimerRef.current) window.clearTimeout(autoCompileTimerRef.current);
       if (beamTimerRef.current) window.clearTimeout(beamTimerRef.current);
+      if (projectNoticeTimerRef.current) window.clearTimeout(projectNoticeTimerRef.current);
+      if (sessionSaveTimerRef.current) window.clearTimeout(sessionSaveTimerRef.current);
     };
-  }, [runCompile]);
+  }, [runCompile, showProjectNotice]);
+
+  // Persist current project session whenever active tab, open tabs, or mainFile change
+  useEffect(() => {
+    if (!bootCompleteRef.current || !currentProjectId || !workspace?.mainFile) return;
+    if (!window.prismtex?.projects) return;
+    if (sessionSaveTimerRef.current) {
+      window.clearTimeout(sessionSaveTimerRef.current);
+    }
+    const targetProjectId = currentProjectId;
+    const session = {
+      mainFile: workspace.mainFile,
+      lastActiveFile: activeFile,
+      openTabs,
+    };
+    sessionSaveTimerRef.current = window.setTimeout(() => {
+      window.prismtex.projects.saveSession(targetProjectId, session).catch(() => {});
+      sessionSaveTimerRef.current = null;
+    }, 250);
+    return () => {
+      if (sessionSaveTimerRef.current) {
+        window.clearTimeout(sessionSaveTimerRef.current);
+        sessionSaveTimerRef.current = null;
+      }
+    };
+  }, [activeFile, currentProjectId, openTabs, workspace?.mainFile]);
 
   const openWorkspaceFile = useCallback(async (filePath: string) => {
     const existing = fileContentsRef.current[filePath];
     if (existing === undefined) {
       try {
         const text = await window.prismtex.fs.readFile(filePath);
+        fileContentsRef.current = { ...fileContentsRef.current, [filePath]: text };
         setFileContents((prev) => ({ ...prev, [filePath]: text }));
       } catch {
         return;
@@ -549,33 +692,95 @@ export function App() {
     [openWorkspaceFile]
   );
 
+  const applyOpenedProjectResult = useCallback(
+    async (res: OpenProjectResult) => {
+      const ws = res.workspace;
+      const nextTabs = res.openTabs.length > 0 ? res.openTabs : [ws.mainFile];
+      const nextActive = res.activeFile || nextTabs[0] || ws.mainFile;
+      let text = '';
+      try {
+        text = await window.prismtex.fs.readFile(nextActive);
+      } catch {
+        text = '';
+      }
+      resetCompileState();
+      setWorkspace(ws);
+      workspaceRef.current = ws;
+      setCurrentProjectId(res.project.id);
+      currentProjectIdRef.current = res.project.id;
+      fileContentsRef.current = { [nextActive]: text };
+      setFileContents({ [nextActive]: text });
+      setOpenTabs(nextTabs);
+      openTabsRef.current = nextTabs;
+      setActiveFile(nextActive);
+      activeFileRef.current = nextActive;
+      const emptyDirty = new Set<string>();
+      dirtyFilesRef.current = emptyDirty;
+      setDirtyFiles(emptyDirty);
+      setProjectManagerOpen(false);
+      await refreshProjects();
+      if (engineStatus?.activeEngine) {
+        runCompile(ws, undefined, undefined, res.project.id);
+      }
+    },
+    [engineStatus?.activeEngine, refreshProjects, resetCompileState, runCompile]
+  );
+
   const handleOpenFolder = useCallback(async () => {
+    await flushDirtyBuffers();
     const ws = await window.prismtex.fs.openFolder();
     if (!ws) return;
     resetCompileState();
     setWorkspace(ws);
     workspaceRef.current = ws;
     const text = await window.prismtex.fs.readFile(ws.mainFile);
+    fileContentsRef.current = { [ws.mainFile]: text };
     setFileContents({ [ws.mainFile]: text });
     setOpenTabs([ws.mainFile]);
+    openTabsRef.current = [ws.mainFile];
     setActiveFile(ws.mainFile);
-    setDirtyFiles(new Set());
-    if (engineStatus?.activeEngine) runCompile(ws);
-  }, [engineStatus?.activeEngine, resetCompileState, runCompile]);
+    activeFileRef.current = ws.mainFile;
+    const emptyDirty = new Set<string>();
+    dirtyFilesRef.current = emptyDirty;
+    setDirtyFiles(emptyDirty);
+    const proj = await window.prismtex.projects.registerWorkspace(ws.rootPath, ws.mainFile, ws.name);
+    setCurrentProjectId(proj.id);
+    currentProjectIdRef.current = proj.id;
+    await refreshProjects();
+    if (engineStatus?.activeEngine) runCompile(ws, undefined, undefined, proj.id);
+  }, [engineStatus?.activeEngine, flushDirtyBuffers, refreshProjects, resetCompileState, runCompile]);
 
   const handleOpenFile = useCallback(async () => {
+    await flushDirtyBuffers();
     const res = await window.prismtex.fs.openFile();
     if (!res) return;
     resetCompileState();
     setWorkspace(res.workspace);
     workspaceRef.current = res.workspace;
     const text = await window.prismtex.fs.readFile(res.filePath);
+    fileContentsRef.current = { [res.filePath]: text };
     setFileContents({ [res.filePath]: text });
     setOpenTabs([res.filePath]);
+    openTabsRef.current = [res.filePath];
     setActiveFile(res.filePath);
-    setDirtyFiles(new Set());
-    if (engineStatus?.activeEngine) runCompile(res.workspace);
-  }, [engineStatus?.activeEngine, resetCompileState, runCompile]);
+    activeFileRef.current = res.filePath;
+    const emptyDirty = new Set<string>();
+    dirtyFilesRef.current = emptyDirty;
+    setDirtyFiles(emptyDirty);
+    const proj = await window.prismtex.projects.registerWorkspace(
+      res.workspace.rootPath,
+      res.workspace.mainFile,
+      res.workspace.name
+    );
+    setCurrentProjectId(proj.id);
+    currentProjectIdRef.current = proj.id;
+    await window.prismtex.projects.saveSession(proj.id, {
+      lastActiveFile: res.filePath,
+      openTabs: [res.filePath],
+    });
+    await refreshProjects();
+    if (engineStatus?.activeEngine) runCompile(res.workspace, undefined, undefined, proj.id);
+  }, [engineStatus?.activeEngine, flushDirtyBuffers, refreshProjects, resetCompileState, runCompile]);
 
   const handleCreateFile = useCallback(
     async (name: string) => {
@@ -591,19 +796,96 @@ export function App() {
 
   const handleApplyTemplate = useCallback(
     async (id: TemplateId) => {
-      const ws = await window.prismtex.fs.applyTemplate(id);
-      const text = await window.prismtex.fs.readFile(ws.mainFile);
-      resetCompileState();
-      setWorkspace(ws);
-      workspaceRef.current = ws;
-      setFileContents({ [ws.mainFile]: text });
-      setOpenTabs([ws.mainFile]);
-      setActiveFile(ws.mainFile);
-      setDirtyFiles(new Set());
-      if (engineStatus?.activeEngine) runCompile(ws);
+      await flushDirtyBuffers();
+      const res = await window.prismtex.projects.createFromTemplate({ templateId: id });
+      if (!res) return;
+      await applyOpenedProjectResult(res);
     },
-    [engineStatus?.activeEngine, resetCompileState, runCompile]
+    [applyOpenedProjectResult, flushDirtyBuffers]
   );
+
+  const handleSwitchProject = useCallback(
+    async (projectId: string, preferredFile?: string) => {
+      await flushDirtyBuffers();
+      const res = await window.prismtex.projects.openById(projectId, preferredFile);
+      if (!res) {
+        await refreshProjects();
+        showProjectNotice('无法打开该项目：路径可能已移动或删除，可点击「重新定位」。');
+        return;
+      }
+      await applyOpenedProjectResult(res);
+    },
+    [applyOpenedProjectResult, flushDirtyBuffers, refreshProjects, showProjectNotice]
+  );
+
+  const handleImportProjectFolder = useCallback(async () => {
+    const res = await window.prismtex.projects.importFolder();
+    await refreshProjects();
+    return res?.project ?? null;
+  }, [refreshProjects]);
+
+  const handleCreateTemplateProject = useCallback(
+    async (opts: CreateTemplateProjectOptions) => {
+      await flushDirtyBuffers();
+      const res = await window.prismtex.projects.createFromTemplate(opts);
+      if (!res) return;
+      await applyOpenedProjectResult(res);
+    },
+    [applyOpenedProjectResult, flushDirtyBuffers]
+  );
+
+  const handleUpdateProjectMeta = useCallback(
+    async (projectId: string, patch: ProjectUpdatePatch) => {
+      const updated = await window.prismtex.projects.updateMeta(projectId, patch);
+      await refreshProjects();
+      if (updated && projectId === currentProjectIdRef.current && workspaceRef.current) {
+        const prevWs = workspaceRef.current;
+        const mainChanged =
+          Boolean(patch.mainFile) &&
+          updated.mainFile.toLowerCase() !== prevWs.mainFile.toLowerCase();
+        const nextWs: WorkspaceInfo = {
+          ...prevWs,
+          name: updated.name,
+          mainFile: updated.mainFile || prevWs.mainFile,
+        };
+        setWorkspace(nextWs);
+        workspaceRef.current = nextWs;
+        if (mainChanged && engineStatus?.activeEngine) {
+          runCompile(nextWs, undefined, undefined, projectId);
+        }
+      }
+    },
+    [engineStatus?.activeEngine, refreshProjects, runCompile]
+  );
+
+  const handleRemoveProject = useCallback(async (projectId: string) => {
+    const state = await window.prismtex.projects.remove(projectId);
+    setProjects(state.projects);
+    if (projectId === currentProjectIdRef.current) {
+      setCurrentProjectId(null);
+      currentProjectIdRef.current = null;
+      showProjectNotice('已从项目归档中移除，磁盘文件未受影响。');
+    }
+  }, [showProjectNotice]);
+
+  const handleRelocateProject = useCallback(
+    async (projectId: string) => {
+      const relocated = await window.prismtex.projects.relocate(projectId);
+      await refreshProjects();
+      if (!relocated) return;
+      if (projectId === currentProjectIdRef.current) {
+        const reopened = await window.prismtex.projects.openById(relocated.id);
+        if (reopened) {
+          await applyOpenedProjectResult(reopened);
+        }
+      }
+    },
+    [applyOpenedProjectResult, refreshProjects]
+  );
+
+  const handleRevealProjectInExplorer = useCallback(async (projectId: string) => {
+    await window.prismtex.projects.revealInExplorer(projectId);
+  }, []);
 
   const handleInstallTectonic = useCallback(async () => {
     setEngineModalOpen(true);
@@ -704,6 +986,8 @@ export function App() {
                 activeFile={activeFile}
                 dirtyFiles={dirtyFiles}
                 sidebarOpen={sidebarOpen}
+                projectManagerOpen={projectManagerOpen}
+                projectCount={projects.length}
                 displaySettingsOpen={displayDrawerOpen}
                 formulaModalOpen={formulaModalOpen || pickInsertMode}
                 displayBtnRef={displayBtnRef}
@@ -721,15 +1005,18 @@ export function App() {
                 installProgress={installProgress}
                 updateState={updateState}
                 onToggleSidebar={() => setSidebarOpen((v) => !v)}
-                onSelectTab={setActiveFile}
+                onOpenProjectManager={() => setProjectManagerOpen(true)}
+                onSelectTab={(tab) => {
+                  void openWorkspaceFile(tab);
+                }}
                 onCloseTab={(tab) => {
-                  setOpenTabs((prev) => {
-                    const next = prev.filter((t) => t !== tab);
-                    if (activeFile === tab && next.length > 0) {
-                      setActiveFile(next[next.length - 1]);
-                    }
-                    return next;
-                  });
+                  const prevTabs = openTabsRef.current;
+                  const nextTabs = prevTabs.filter((t) => t !== tab);
+                  setOpenTabs(nextTabs);
+                  openTabsRef.current = nextTabs;
+                  if (activeFileRef.current === tab && nextTabs.length > 0) {
+                    void openWorkspaceFile(nextTabs[nextTabs.length - 1]);
+                  }
                 }}
                 onLayoutChange={setLayoutMode}
                 onToggleSyncMode={() => updateSettings({ syncMode: !settings.syncMode })}
@@ -772,6 +1059,7 @@ export function App() {
               activeFile={activeFile}
               onOpenFolder={handleOpenFolder}
               onOpenFile={handleOpenFile}
+              onOpenProjectManager={() => setProjectManagerOpen(true)}
               onSelectFile={openWorkspaceFile}
               onSetMainFile={(p) => {
                 if (!workspace) return;
@@ -960,6 +1248,48 @@ export function App() {
           }}
           onClose={() => setUpdateModalOpen(false)}
         />
+
+        {/* Portal Glass Archive Project Manager Modal */}
+        <ProjectManagerModal
+          open={projectManagerOpen}
+          theme={settings.theme}
+          projects={projects}
+          currentProjectId={currentProjectId}
+          onClose={() => setProjectManagerOpen(false)}
+          onOpenProject={handleSwitchProject}
+          onImportFolder={handleImportProjectFolder}
+          onCreateTemplate={handleCreateTemplateProject}
+          onUpdateMeta={handleUpdateProjectMeta}
+          onRemoveProject={handleRemoveProject}
+          onRelocateProject={handleRelocateProject}
+          onRevealInExplorer={handleRevealProjectInExplorer}
+        />
+
+        {/* Floating Project Archive Notice Toast (never squeezes <main>) */}
+        <AnimatePresence>
+          {projectNotice && (
+            <motion.div
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0, y: 18, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.97 }}
+              transition={MOTION_TOKENS.layout}
+              className="liquid-glass-pill fixed bottom-5 left-1/2 z-[90] flex max-w-[min(560px,calc(100vw-32px))] -translate-x-1/2 items-center gap-2.5 rounded-full border border-emerald-400/35 px-4 py-2 text-xs font-medium text-[var(--text-primary)] shadow-[0_14px_40px_rgba(0,0,0,0.42)]"
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              <span className="truncate">{projectNotice}</span>
+              <button
+                type="button"
+                onClick={() => setProjectNotice(null)}
+                aria-label="关闭提示"
+                className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--glass-bg-pill-hover)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </LiquidGlassProvider>
   );

@@ -8,6 +8,7 @@
 @import "@fontsource/jetbrains-mono/700.css";
 @import "katex/dist/katex.min.css";
 @import "tailwindcss";
+@import "./glassArchive.css";
 
 :root,
 [data-theme="dark"] {

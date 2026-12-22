@@ -162,4 +162,162 @@ if (!brokenRes.diagnostics.some((d) => d.severity === 'error')) {
   throw new Error('Expected at least one parsed error diagnostic');
 }
 
+async function verifyProjectManager() {
+  console.log('\n=== PrismTeX Project Manager Verification ===');
+  const pmTmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'prismtex-pm-verify-'));
+  const dataDir = path.join(pmTmpRoot, 'userData');
+  const projADir = path.join(pmTmpRoot, 'proj-alpha');
+  const projBDir = path.join(pmTmpRoot, 'proj-beta');
+  const tplBaseDir = path.join(pmTmpRoot, 'tpl-parent');
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.mkdirSync(projADir, { recursive: true });
+  fs.mkdirSync(projBDir, { recursive: true });
+  fs.mkdirSync(tplBaseDir, { recursive: true });
+
+  const pmBundlePath = path.join(tmpDir, 'project-manager-bundle.mjs');
+  const electronStubPlugin = {
+    name: 'electron-stub',
+    setup(buildCtx) {
+      buildCtx.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'electron-stub' }));
+      buildCtx.onLoad({ filter: /.*/, namespace: 'electron-stub' }, () => ({
+        contents: `
+          export const app = { getPath: () => process.env.PRISMTEX_TEST_DATA_DIR || '' };
+          export const dialog = {
+            showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
+            showSaveDialog: async () => ({ canceled: true }),
+          };
+          export const shell = {
+            showItemInFolder: () => {},
+            openPath: async () => '',
+          };
+        `,
+        loader: 'js',
+      }));
+    },
+  };
+
+  try {
+    await build({
+      entryPoints: [path.join(rootDir, 'electron', 'projectManager.ts')],
+      outfile: pmBundlePath,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      target: 'node20',
+      plugins: [electronStubPlugin],
+      logLevel: 'silent',
+    });
+
+    process.env.PRISMTEX_TEST_DATA_DIR = dataDir;
+    const pm = await import(pathToFileURL(pmBundlePath).href);
+    pm.setProjectDataDir(dataDir);
+
+    // Prepare project files
+    const aMain = path.join(projADir, 'main.tex');
+    const aChapter = path.join(projADir, 'chapter1.tex');
+    const aBib = path.join(projADir, 'refs.bib');
+    const aFig = path.join(projADir, 'figure.png');
+    fs.writeFileSync(aMain, '\\documentclass{article}\\begin{document}Alpha\\end{document}', 'utf8');
+    fs.writeFileSync(aChapter, '\\section{Intro}Chapter 1', 'utf8');
+    fs.writeFileSync(aBib, '@article{k,title={T}}', 'utf8');
+    fs.writeFileSync(aFig, Buffer.from([137, 80, 78, 71]));
+
+    const bPaper = path.join(projBDir, 'paper.tex');
+    fs.writeFileSync(bPaper, '\\documentclass{article}\\begin{document}Beta\\end{document}', 'utf8');
+
+    // 1. Register 2 projects & verify deterministic IDs + inspection
+    const projA = pm.registerWorkspace(projADir);
+    const projB = pm.registerWorkspace(projBDir, bPaper, 'Beta Original');
+    if (projA.texFileCount !== 2 || projA.totalFileCount !== 4 || !projA.exists) {
+      throw new Error(`Unexpected projA stats: ${JSON.stringify(projA)}`);
+    }
+    if (projA.previewFiles[0] !== aMain) {
+      throw new Error(`Expected main.tex first in previewFiles, got ${projA.previewFiles[0]}`);
+    }
+    if (projB.name !== 'Beta Original' || projB.mainFile !== bPaper) {
+      throw new Error(`Unexpected projB registration: ${JSON.stringify(projB)}`);
+    }
+
+    // 2. Rename/tags/pin/notes/recordCompile on projB
+    const updatedB = pm.updateProjectMeta(projB.id, {
+      name: 'Beta Renamed',
+      tags: ['学术论文', '实验报告', '学术论文'],
+      pinned: true,
+      notes: 'Draft for submission',
+    });
+    pm.recordProjectCompile(projB.id, 'warning');
+    if (!updatedB || updatedB.name !== 'Beta Renamed' || updatedB.tags.length !== 2 || !updatedB.pinned) {
+      throw new Error(`updateProjectMeta failed: ${JSON.stringify(updatedB)}`);
+    }
+
+    // 3. Verify pinned sorting + compile status persistence
+    const listed = pm.listProjects();
+    if (listed.projects.length !== 2 || listed.projects[0].id !== projB.id) {
+      throw new Error(`Expected pinned projB sorted first: ${JSON.stringify(listed.projects.map((p) => p.id))}`);
+    }
+    if (listed.projects[0].lastCompileStatus !== 'warning' || !listed.projects[0].lastCompiledAt) {
+      throw new Error(`Compile status not persisted: ${JSON.stringify(listed.projects[0])}`);
+    }
+
+    // 4. Create template project in isolated subfolder
+    const tplRes = await pm.createTemplateProject({
+      templateId: 'math-notes',
+      name: 'Calculus Notes',
+      targetDir: tplBaseDir,
+    });
+    if (!tplRes || !tplRes.project.tags.includes('模板') || !fs.existsSync(tplRes.workspace.mainFile)) {
+      throw new Error(`createTemplateProject failed: ${JSON.stringify(tplRes)}`);
+    }
+
+    // 5. Remember last opened & restore tabs/activeFile on projA
+    pm.saveProjectSession(projA.id, {
+      openTabs: [aMain, aChapter, path.join(projADir, 'missing.tex')],
+      lastActiveFile: aChapter,
+    });
+    const openedA = pm.openProjectById(projA.id);
+    if (!openedA || openedA.activeFile !== aChapter || openedA.openTabs.length !== 2) {
+      throw new Error(`openProjectById session restore failed: ${JSON.stringify(openedA)}`);
+    }
+    const restored = pm.getInitialWorkspace();
+    if (
+      restored.project.id !== projA.id ||
+      restored.activeFile !== aChapter ||
+      restored.openTabs.length !== 2 ||
+      restored.fallbackUsed
+    ) {
+      throw new Error(`getInitialWorkspace failed to restore projA: ${JSON.stringify(restored)}`);
+    }
+
+    // 6. Delete projA folder on disk & verify graceful fallback without crash
+    fs.rmSync(projADir, { recursive: true, force: true });
+    const fallbackRes = pm.getInitialWorkspace();
+    if (!fallbackRes.fallbackUsed || !fallbackRes.fallbackNotice || !fallbackRes.workspace) {
+      throw new Error(`Expected fallbackUsed=true when last project missing: ${JSON.stringify(fallbackRes)}`);
+    }
+    if (fallbackRes.project.id === projA.id) {
+      throw new Error('Fallback should have switched away from deleted projA');
+    }
+
+    // 7. Remove projB from registry & verify disk files remain untouched
+    const afterRemove = pm.removeProject(projB.id);
+    if (afterRemove.projects.some((p) => p.id === projB.id)) {
+      throw new Error('projB should be removed from registry');
+    }
+    if (!fs.existsSync(bPaper)) {
+      throw new Error('CRITICAL: removeProject deleted files on disk!');
+    }
+
+    console.log('ProjectManager checks passed:', {
+      registeredCountBeforeRemove: listed.projects.length,
+      templateCreated: path.basename(tplRes.project.rootPath),
+      fallbackNotice: fallbackRes.fallbackNotice,
+      projBDiskPreserved: fs.existsSync(bPaper),
+    });
+  } finally {
+    fs.rmSync(pmTmpRoot, { recursive: true, force: true });
+  }
+}
+
+await verifyProjectManager();
+
 console.log('ALL CORE VERIFICATIONS PASSED!');

@@ -38,6 +38,11 @@ PrismTeX is a standalone desktop LaTeX editor and real-time PDF previewer built 
 - **Clean Build Isolation**: Stores intermediate build artifacts (`.pdf`, `.synctex.gz`, `.log`, `.aux`) in `os.tmpdir()/prismtex-builds/<hash>` to keep project directories clean.
 - **Workspace & Diagnostics**: Collapsible multi-file tree sidebar, borderless tab bar with stable hover width, 3 starter templates (`Academic Paper`, `Math & Physics Notes`, `Chinese XeLaTeX`), PDF export, and a collapsible diagnostics/log bar with click-to-jump `file:line` navigation.
 
+### Glass Archive Project Management System
+- **Spatial Glass Archive (`Ctrl+Shift+P`)**: Portal-mounted project center featuring a 3D perspective curved/fanned glass folder carousel (`GlassFolderCarousel`), a WebGL studio caustic backdrop (`GlassArchiveWebGL`), a 3-column inspection dossier deck (`GlassDossierDeck`), and a switchable grid view with search, pin, tag filtering, and sorting.
+- **Persistent Registry & Session Restore**: Tracks projects atomically in `%APPDATA%\prismtex\projects.json` via the `window.prismtex.projects` IPC namespace. Automatically remembers and restores your last opened project, open tabs, active file, and main `.tex` entry—falling back cleanly to the demo workspace with a toast notice if a folder is missing.
+- **Safe, Non-Destructive Workflows**: Supports metadata-only project removal (never deletes disk files), folder relocation, Reveal in Explorer, inline rename/tags/notes, compile status history, folder import, and new project creation from built-in templates.
+
 ### Packaging & In-App Auto-Updates
 - **Windows NSIS Installer**: Packaged via `electron-builder` (`electron-builder.yml`) with custom generated app/installer icons (`build/icon.ico`, `build/icon.png`), directory selection, Desktop/Start Menu shortcuts, and `release/PrismTeX-Setup-${version}.exe` output (plus `latest.yml` and `.blockmap` for differential updates).
 - **Public GitHub Releases Auto-Updater**: Powered by `electron/updater.ts` (`electron-updater`) and `UpdateModal.tsx` against the public `ztmylv/PrismTeX` repository—checking and downloading updates directly with no token required, live download progress, release notes preview, automatic GitHub Releases API fallback in development/unpackaged builds, and optional locally stored GitHub Personal Access Token (PAT) support if pointing at a private mirror.
@@ -70,6 +75,7 @@ electron/                       # Bundled to dist-electron/*.cjs via esbuild
   synctex.ts                    # Pure TypeScript .synctex.gz / .synctex parser (forward & inverse sync)
   logParser.ts                  # Structured diagnostic parser for Tectonic & classic TeX engines
   fsManager.ts                  # Workspace management, dialogs, templates, PDF export, settings persistence
+  projectManager.ts             # Glass Archive project registry (projects.json atomic persistence, session restore, safe remove/relocate)
   templates.ts                  # Built-in starter templates (academic, math-notes, chinese-xelatex)
   updater.ts                    # GitHub Releases auto-updater (electron-updater + API fallback & optional PAT)
 
@@ -77,6 +83,7 @@ src/
   styles/
     tokens.ts                   # 8 background presets (BACKGROUND_PRESETS) & spring/easing MOTION_TOKENS
     index.css                   # Fonts, KaTeX CSS, Tailwind v4, theme variables, @layer components glass system
+    glassArchive.css            # Glass Archive obsidian/alabaster dot-matrix & emerald liquid glass styles
   types/global.d.ts             # Ambient Window.prismtex declarations
   components/
     glass/
@@ -100,6 +107,11 @@ src/
       DisplaySettingsDrawer.tsx # Portal-mounted Appearance & Editor customization popover
     preview/
       PdfPreview.tsx            # Legacy pdfjs-dist v5 continuous high-DPI viewer, zoom, dark invert, Sync Mode
+    projects/
+      GlassArchiveWebGL.tsx     # Low-power GLSL studio horizon, curved glass rail & emerald caustic glow
+      GlassFolderCarousel.tsx   # 3D perspective fanned glass folder carousel with import slot
+      GlassDossierDeck.tsx      # 3-column dossier inspection deck (timeline, metadata/tags/notes, file shortcuts)
+      ProjectManagerModal.tsx   # Portal-mounted Glass Archive project center overlay (Ctrl+Shift+P)
     workspace/
       TitleBar.tsx              # Frameless titlebar, borderless file tabs, centered island & layout controls
       WorkspaceSidebar.tsx      # Collapsible file tree & template switcher
@@ -179,6 +191,7 @@ npm run verify:core
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl+S` | Save current file and trigger immediate compilation |
+| `Ctrl+Shift+P` | Open or close the Glass Archive Project Manager |
 | `Ctrl+Shift+M` | Open the Visual Formula Editor (pre-fills & offers replacement if cursor is inside a formula) |
 | `Ctrl+Enter` (in Formula Modal) | Commit formula directly at cursor or replace active formula |
 | `Ctrl+Shift+J` | Forward SyncTeX jump from current cursor line to PDF |
