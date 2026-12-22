@@ -152,6 +152,12 @@ interface LatexEditorProps {
   onPickInsert?: (pos: { offset: number; line: number; col: number }) => void;
   onPickHover?: (pos: { line: number; col: number } | null) => void;
   onOpenFormulaEditor?: () => void;
+  onEditExistingFormula?: (match: {
+    from: number;
+    to: number;
+    latex: string;
+    format: FormulaFormat;
+  }) => void;
 }
 
 function resolveMathPreviewMode(settings: AppSettings): MathPreviewMode {
@@ -173,6 +179,7 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
       onPickInsert,
       onPickHover,
       onOpenFormulaEditor,
+      onEditExistingFormula,
     },
     ref
   ) => {
@@ -182,6 +189,7 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
     const flashTimerRef = useRef<number | null>(null);
     const skipNextOnChangeRef = useRef(false);
     const lastPickHoverLineRef = useRef<number | null>(null);
+    const lastMathWidgetClickAtRef = useRef<number>(0);
 
     const onChangeRef = useRef(onChange);
     const onSaveRef = useRef(onSave);
@@ -190,6 +198,7 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
     const onPickInsertRef = useRef(onPickInsert);
     const onPickHoverRef = useRef(onPickHover);
     const onOpenFormulaEditorRef = useRef(onOpenFormulaEditor);
+    const onEditExistingFormulaRef = useRef(onEditExistingFormula);
     onChangeRef.current = onChange;
     onSaveRef.current = onSave;
     onForwardSyncRef.current = onForwardSync;
@@ -197,6 +206,7 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
     onPickInsertRef.current = onPickInsert;
     onPickHoverRef.current = onPickHover;
     onOpenFormulaEditorRef.current = onOpenFormulaEditor;
+    onEditExistingFormulaRef.current = onEditExistingFormula;
 
     const compartmentsRef = useRef({
       theme: new Compartment(),
@@ -564,6 +574,59 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
       }
       view.dispatch(setDiagnostics(view.state, cmDiags));
     }, [diagnostics, filePath, effectiveIgnoreWarnings]);
+
+    // Double-click any rendered KaTeX inline/display widget to open it in Formula Studio.
+    // Click 1 unfolds the widget immediately (zero delay) while recording timestamp;
+    // Click 2 (detail === 2) intercepts before word selection and opens the studio with that formula.
+    useEffect(() => {
+      const container = containerRef.current;
+      if (!container) return;
+
+      const handleMouseDownCapture = (e: MouseEvent) => {
+        if (pickInsertModeRef.current || e.button !== 0 || e.altKey) return;
+        const target = e.target as HTMLElement | null;
+        const hitMathWidget = Boolean(
+          target?.closest('.prism-math-inline, .prism-math-display')
+        );
+
+        const now = performance.now();
+        if (e.detail === 1) {
+          lastMathWidgetClickAtRef.current = hitMathWidget ? now : 0;
+          return;
+        }
+
+        if (e.detail >= 2) {
+          const fromWidgetSequence =
+            hitMathWidget || now - lastMathWidgetClickAtRef.current < 500;
+          if (!fromWidgetSequence) return;
+          lastMathWidgetClickAtRef.current = 0;
+
+          const view = viewRef.current;
+          if (!view) return;
+          const docText = view.state.doc.toString();
+          const coordsOffset = view.posAtCoords({ x: e.clientX, y: e.clientY });
+          const cursorOffset = view.state.selection.main.head;
+          const found =
+            detectFormulaAtOffset(docText, cursorOffset) ??
+            (coordsOffset !== null ? detectFormulaAtOffset(docText, coordsOffset) : null);
+
+          if (found) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (onEditExistingFormulaRef.current) {
+              onEditExistingFormulaRef.current(found);
+            } else {
+              onOpenFormulaEditorRef.current?.();
+            }
+          }
+        }
+      };
+
+      container.addEventListener('mousedown', handleMouseDownCapture, true);
+      return () => {
+        container.removeEventListener('mousedown', handleMouseDownCapture, true);
+      };
+    }, []);
 
     // Interactive pick-insert capture handlers (preempts KaTeX widget mousedown & text selection)
     useEffect(() => {

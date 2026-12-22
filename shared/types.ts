@@ -144,6 +144,17 @@ export interface CreateTemplateProjectOptions {
   chooseDirectory?: boolean;
 }
 
+export interface ProjectPreviewData {
+  projectId: string;
+  filePath: string;
+  fileName: string;
+  texSource: string;
+  pdfData: Uint8Array | null;
+  pdfSource: 'build-cache' | 'project-pdf' | null;
+  texFiles: string[];
+  exists: boolean;
+}
+
 export type AppTheme = 'dark' | 'light';
 export type EditorThemeId = 'obsidian-glass' | 'aurora-dusk' | 'glacier-light' | 'nordic-mist';
 export type DisplayModePreset = 'standard' | 'focus' | 'zen';
@@ -327,6 +338,7 @@ export interface PrismTexApi {
     remove: (projectId: string) => Promise<ProjectRegistryState>;
     relocate: (projectId: string) => Promise<ProjectRecord | null>;
     revealInExplorer: (projectId: string) => Promise<boolean>;
+    getPreview: (projectId: string, filePath?: string) => Promise<ProjectPreviewData | null>;
   };
   updater: {
     getState: () => Promise<UpdateState>;

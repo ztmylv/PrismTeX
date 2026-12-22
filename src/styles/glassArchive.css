@@ -1,8 +1,8 @@
 @layer components {
   .ga-root {
-    /* ClauseOS Blue Charcoal Obsidian + Signature Harmony Green */
-    --ga-bg: #02060e;
-    --ga-dot: rgba(255, 255, 255, 0.082);
+    /* Neutral obsidian black (#030406) + Signature Harmony Green (#68E78E) */
+    --ga-bg: #030406;
+    --ga-dot: rgba(255, 255, 255, 0.045);
     --ga-text: rgba(246, 250, 255, 0.96);
     --ga-text-sub: rgba(196, 210, 224, 0.80);
     --ga-text-muted: rgba(138, 156, 178, 0.64);
@@ -35,13 +35,14 @@
       rgba(5, 46, 34, 0.86) 100%
     );
     --ga-callout-bg: linear-gradient(
-      118deg,
-      rgba(246, 252, 249, 0.88) 0%,
-      rgba(218, 244, 230, 0.62) 56%,
-      rgba(104, 231, 142, 0.26) 100%
+      108deg,
+      rgba(248, 250, 252, 0.88) 0%,
+      rgba(232, 240, 236, 0.72) 58%,
+      rgba(162, 238, 188, 0.44) 84%,
+      rgba(74, 214, 124, 0.34) 100%
     );
-    --ga-callout-text: #061b12;
-    --ga-callout-muted: rgba(6, 27, 18, 0.58);
+    --ga-callout-text: #0b1611;
+    --ga-callout-muted: rgba(11, 22, 17, 0.56);
     --ga-scrim: rgba(2, 6, 14, 0.80);
     --ga-scroll: rgba(255, 255, 255, 0.16);
     --ga-scroll-hover: rgba(104, 231, 142, 0.48);
@@ -109,11 +110,11 @@
     --ga-tab-dot: rgba(5, 150, 105, 0.72);
   }
 
-  /* Studio micro-dot matrix backdrop (22px ClauseOS pitch) */
+  /* Studio micro-dot matrix backdrop (masked out behind central 3D fan for crisp black wedges) */
   .ga-dot-matrix {
     background-image: radial-gradient(var(--ga-dot) 1px, transparent 1px);
     background-size: 22px 22px;
-    mask-image: radial-gradient(ellipse 90% 84% at 50% 42%, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.36) 66%, transparent 100%);
+    mask-image: radial-gradient(ellipse 92% 86% at 50% 42%, rgba(0, 0, 0, 0.16) 0%, rgba(0, 0, 0, 0.48) 58%, transparent 100%);
   }
 
   /* Top floating Liquid Glass capsule pills */
@@ -338,19 +339,32 @@
     box-shadow: 0 0 30px -6px var(--ga-emerald-glow);
   }
 
-  /* Subsurface Emerald Bleed Callout Card */
+  /* Subsurface Emerald Bleed Callout Card (ClauseOS Corporate 87% style) */
   .ga-folder-callout {
     background: var(--ga-callout-bg);
     color: var(--ga-callout-text);
-    border: 1px solid rgba(255, 255, 255, 0.78);
-    border-right-color: rgba(167, 255, 196, 0.52);
-    backdrop-filter: blur(24px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    border-right-color: rgba(152, 248, 186, 0.58);
+    backdrop-filter: blur(26px) saturate(165%);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.94),
-      inset 1px 0 0 rgba(255, 255, 255, 0.70),
-      inset -1px 0 12px rgba(104, 231, 142, 0.24),
-      0 22px 48px -12px rgba(0, 0, 0, 0.68),
-      0 0 30px -10px rgba(104, 231, 142, 0.44);
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      inset 1px 0 0 rgba(255, 255, 255, 0.65),
+      inset -8px 0 24px -10px rgba(82, 224, 132, 0.34),
+      0 20px 44px -14px rgba(0, 0, 0, 0.62);
+  }
+
+  .ga-root[data-archive-theme="light"] .ga-folder-callout {
+    background: linear-gradient(
+      108deg,
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(242, 250, 245, 0.88) 62%,
+      rgba(160, 236, 188, 0.42) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    border-right-color: rgba(16, 185, 129, 0.32);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 18px 40px -14px rgba(15, 23, 42, 0.22);
   }
 
   /* ClauseOS vivid #68E78E radial status orb with dark center dot */
@@ -572,5 +586,105 @@
     background: rgba(225, 29, 72, 0.14);
     border: 1px solid rgba(225, 29, 72, 0.45);
     color: #9f1239;
+  }
+
+  /* Wheel-scroll tracking frosted glass HUD bubble */
+  .ga-scroll-bubble {
+    background: rgba(14, 20, 26, 0.76);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-top-color: rgba(255, 255, 255, 0.48);
+    backdrop-filter: blur(22px) saturate(165%);
+    color: rgba(246, 250, 255, 0.96);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.34),
+      0 14px 36px -12px rgba(0, 0, 0, 0.72),
+      0 0 26px -10px rgba(104, 231, 142, 0.38);
+  }
+  .ga-root[data-archive-theme="light"] .ga-scroll-bubble {
+    background: rgba(255, 255, 255, 0.88);
+    border-color: rgba(15, 23, 42, 0.14);
+    color: #0b1611;
+    box-shadow:
+      inset 0 1px 0 #ffffff,
+      0 12px 30px -12px rgba(15, 23, 42, 0.20);
+  }
+
+  /* Unfolded Flat Dual-Page Liquid Glass Folio */
+  .ga-folio-shell {
+    border: 1px solid rgba(134, 242, 166, 0.42);
+    border-top-color: rgba(232, 255, 240, 0.72);
+    backdrop-filter: blur(28px) saturate(175%);
+    box-shadow:
+      inset 0 1px 0 rgba(242, 255, 246, 0.56),
+      0 0 68px -18px rgba(104, 231, 142, 0.36),
+      0 32px 72px -18px rgba(0, 0, 0, 0.82);
+  }
+  .ga-root[data-archive-theme="light"] .ga-folio-shell {
+    border-color: rgba(5, 150, 105, 0.34);
+    border-top-color: rgba(255, 255, 255, 0.96);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 26px 60px -18px rgba(15, 23, 42, 0.26);
+  }
+
+  .ga-folio-cover {
+    background: linear-gradient(
+      152deg,
+      rgba(104, 231, 142, 0.46) 0%,
+      rgba(16, 158, 106, 0.54) 44%,
+      rgba(5, 46, 34, 0.88) 100%
+    );
+    color: #f4fff7;
+  }
+  .ga-root[data-archive-theme="light"] .ga-folio-cover {
+    background: linear-gradient(
+      152deg,
+      rgba(220, 250, 232, 0.96) 0%,
+      rgba(190, 240, 212, 0.90) 60%,
+      rgba(148, 224, 182, 0.88) 100%
+    );
+    color: #052e22;
+  }
+
+  .ga-folio-spine {
+    background: linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.30) 0%,
+      rgba(255, 255, 255, 0.24) 48%,
+      rgba(0, 0, 0, 0.14) 100%
+    );
+  }
+
+  .ga-folio-paper {
+    background: linear-gradient(180deg, #fcfcfd 0%, #f5f7fa 100%);
+    color: #0f172a;
+    box-shadow: inset 12px 0 24px -18px rgba(15, 23, 42, 0.28);
+  }
+
+  .ga-folio-chip {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: inherit;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .ga-folio-chip:hover {
+    background: rgba(255, 255, 255, 0.22);
+  }
+  .ga-folio-chip-active {
+    background: rgba(235, 255, 242, 0.92);
+    border-color: rgba(255, 255, 255, 0.95);
+    color: #052e22;
+  }
+  .ga-root[data-archive-theme="light"] .ga-folio-chip {
+    background: rgba(5, 46, 34, 0.08);
+    border-color: rgba(5, 46, 34, 0.16);
+  }
+  .ga-root[data-archive-theme="light"] .ga-folio-chip:hover {
+    background: rgba(5, 46, 34, 0.14);
+  }
+  .ga-root[data-archive-theme="light"] .ga-folio-chip-active {
+    background: #065f46;
+    border-color: #065f46;
+    color: #ecfdf5;
   }
 }

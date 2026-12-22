@@ -288,8 +288,44 @@ async function verifyProjectManager() {
       throw new Error(`getInitialWorkspace failed to restore projA: ${JSON.stringify(restored)}`);
     }
 
+    // 5b. Verify getProjectPreview() reads .tex source, respects preferredFile, and detects local project-pdf
+    const aLocalPdf = path.join(projADir, 'main.pdf');
+    fs.writeFileSync(aLocalPdf, Buffer.from('%PDF-1.4\n%stub\n', 'ascii'));
+    const previewMain = pm.getProjectPreview(projA.id);
+    if (
+      !previewMain ||
+      !previewMain.exists ||
+      previewMain.fileName !== 'main.tex' ||
+      !previewMain.texSource.includes('Alpha') ||
+      previewMain.pdfSource !== 'project-pdf' ||
+      !previewMain.pdfData ||
+      previewMain.pdfData.length < 5 ||
+      previewMain.texFiles.length !== 2
+    ) {
+      throw new Error(`getProjectPreview(main) failed: ${JSON.stringify(previewMain)}`);
+    }
+    const previewChapter = pm.getProjectPreview(projA.id, aChapter);
+    if (
+      !previewChapter ||
+      previewChapter.fileName !== 'chapter1.tex' ||
+      !previewChapter.texSource.includes('Chapter 1') ||
+      previewChapter.pdfSource !== 'project-pdf'
+    ) {
+      throw new Error(`getProjectPreview(preferredFile) failed: ${JSON.stringify(previewChapter)}`);
+    }
+
     // 6. Delete projA folder on disk & verify graceful fallback without crash
     fs.rmSync(projADir, { recursive: true, force: true });
+    const previewMissing = pm.getProjectPreview(projA.id);
+    if (
+      !previewMissing ||
+      previewMissing.exists !== false ||
+      previewMissing.pdfData !== null ||
+      previewMissing.pdfSource !== null ||
+      previewMissing.texFiles.length !== 0
+    ) {
+      throw new Error(`getProjectPreview(missing) failed: ${JSON.stringify(previewMissing)}`);
+    }
     const fallbackRes = pm.getInitialWorkspace();
     if (!fallbackRes.fallbackUsed || !fallbackRes.fallbackNotice || !fallbackRes.workspace) {
       throw new Error(`Expected fallbackUsed=true when last project missing: ${JSON.stringify(fallbackRes)}`);

@@ -1,12 +1,14 @@
 import { app, dialog, shell } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type {
   CreateTemplateProjectOptions,
   FileNode,
   OpenProjectResult,
   ProjectCompileStatus,
+  ProjectPreviewData,
   ProjectRecord,
   ProjectRegistryState,
   ProjectSessionPatch,
@@ -808,4 +810,147 @@ export async function revealProjectInExplorer(projectId: string): Promise<boolea
     return err === '';
   }
   return false;
+}
+
+const MAX_PREVIEW_TEX_FILES = 24;
+const MAX_PREVIEW_SOURCE_CHARS = 28_000;
+const MAX_PREVIEW_PDF_BYTES = 20 * 1024 * 1024;
+
+function getBuildCacheDir(projectRoot: string): string {
+  // Matches electron/compiler.ts getBuildDirForProject exactly (12-char sha1 of lowercased resolved path)
+  const hash = crypto
+    .createHash('sha1')
+    .update(path.resolve(projectRoot).toLowerCase())
+    .digest('hex')
+    .slice(0, 12);
+  return path.join(os.tmpdir(), 'prismtex-builds', hash);
+}
+
+function tryReadPdfFile(pdfPath: string): Uint8Array | null {
+  try {
+    if (!fs.existsSync(pdfPath)) return null;
+    const stat = fs.statSync(pdfPath);
+    if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_PREVIEW_PDF_BYTES) return null;
+    return new Uint8Array(fs.readFileSync(pdfPath));
+  } catch {
+    return null;
+  }
+}
+
+export function getProjectPreview(
+  projectId: string,
+  preferredFile?: string
+): ProjectPreviewData | null {
+  const registry = loadRegistry();
+  const entry = registry.projects.find((p) => p.id === projectId);
+  if (!entry) return null;
+
+  if (!isExistingDir(entry.rootPath)) {
+    const fallbackFile = entry.mainFile || path.join(entry.rootPath, 'main.tex');
+    return {
+      projectId,
+      filePath: fallbackFile,
+      fileName: path.basename(fallbackFile),
+      texSource: '',
+      pdfData: null,
+      pdfSource: null,
+      texFiles: [],
+      exists: false,
+    };
+  }
+
+  let texFiles: string[] = [];
+  try {
+    const allFiles = collectFiles(listFileTree(entry.rootPath));
+    const mainKey = entry.mainFile ? normalizePathKey(entry.mainFile) : '';
+    texFiles = allFiles
+      .filter((f) => path.extname(f).toLowerCase() === '.tex')
+      .sort((a, b) => {
+        const aMain = mainKey && normalizePathKey(a) === mainKey ? 0 : 1;
+        const bMain = mainKey && normalizePathKey(b) === mainKey ? 0 : 1;
+        if (aMain !== bMain) return aMain - bMain;
+        return path.relative(entry.rootPath, a).localeCompare(path.relative(entry.rootPath, b));
+      })
+      .slice(0, MAX_PREVIEW_TEX_FILES);
+  } catch {
+    texFiles = [];
+  }
+
+  let targetFile = '';
+  if (preferredFile && preferredFile.trim().length > 0) {
+    const candidate = path.isAbsolute(preferredFile)
+      ? path.resolve(preferredFile)
+      : path.resolve(entry.rootPath, preferredFile);
+    if (isPathInsideDir(entry.rootPath, candidate) && isExistingFile(candidate)) {
+      targetFile = candidate;
+    }
+  }
+  if (
+    !targetFile &&
+    entry.mainFile &&
+    isPathInsideDir(entry.rootPath, entry.mainFile) &&
+    isExistingFile(entry.mainFile)
+  ) {
+    targetFile = path.resolve(entry.mainFile);
+  }
+  if (!targetFile && texFiles.length > 0) {
+    targetFile = texFiles[0];
+  }
+  if (!targetFile) {
+    targetFile = entry.mainFile || path.join(entry.rootPath, 'main.tex');
+  }
+
+  let texSource = '';
+  try {
+    if (isExistingFile(targetFile)) {
+      const raw = fs.readFileSync(targetFile, 'utf8');
+      texSource = raw.length > MAX_PREVIEW_SOURCE_CHARS ? raw.slice(0, MAX_PREVIEW_SOURCE_CHARS) : raw;
+    }
+  } catch {
+    texSource = '';
+  }
+
+  const stems: string[] = [];
+  const addStem = (filePath: string) => {
+    if (!filePath) return;
+    const stem = path.parse(filePath).name;
+    if (stem && !stems.includes(stem)) stems.push(stem);
+  };
+  addStem(targetFile);
+  addStem(entry.mainFile);
+
+  let pdfData: Uint8Array | null = null;
+  let pdfSource: 'build-cache' | 'project-pdf' | null = null;
+
+  const buildDir = getBuildCacheDir(entry.rootPath);
+  for (const stem of stems) {
+    const data = tryReadPdfFile(path.join(buildDir, `${stem}.pdf`));
+    if (data) {
+      pdfData = data;
+      pdfSource = 'build-cache';
+      break;
+    }
+  }
+
+  if (!pdfData) {
+    for (const stem of stems) {
+      const data = tryReadPdfFile(path.join(entry.rootPath, `${stem}.pdf`));
+      if (data) {
+        pdfData = data;
+        pdfSource = 'project-pdf';
+        break;
+      }
+    }
+  }
+
+  return {
+    projectId,
+    filePath: targetFile,
+    fileName: path.basename(targetFile),
+    texSource,
+    pdfData,
+    pdfSource,
+    texFiles,
+    exists: true,
+  };
 }

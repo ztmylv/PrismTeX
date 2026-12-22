@@ -1,0 +1,199 @@
+/*
+ * PrismTeX Formula Studio — Non-blocking Floating Liquid Glass Styles
+ *
+ * Rules:
+ * - Wrap custom glass classes in @layer components so Tailwind utilities win cleanly.
+ * - ZERO `-webkit-backdrop-filter` (Lightning CSS in Tailwind v4 drops standard backdrop-filter).
+ * - ZERO `position: relative` inside glass surface classes.
+ * - ZERO Tailwind `dark:` utilities — theme strictly via [data-theme="light"] & CSS vars.
+ */
+
+@layer components {
+  .formula-studio-shell {
+    background: rgb(var(--glass-elevated-rgb) / min(0.92, var(--glass-opacity, 0.62) + 0.24));
+    backdrop-filter: blur(calc(var(--glass-blur, 20px) + 8px)) saturate(172%);
+    border: 1px solid var(--glass-border-strong);
+    box-shadow:
+      0 2px 6px rgba(0, 0, 0, 0.42),
+      0 28px 72px -12px rgba(0, 0, 0, 0.72),
+      0 0 0 0.5px rgba(255, 255, 255, 0.08),
+      inset 0 1px 0 var(--glass-rim-top),
+      inset 0 -0.5px 0 var(--glass-rim-bottom);
+  }
+
+  [data-theme="light"] .formula-studio-shell {
+    background: rgb(var(--glass-elevated-rgb) / min(0.94, var(--glass-opacity, 0.62) + 0.28));
+    box-shadow:
+      0 2px 8px rgba(15, 23, 42, 0.08),
+      0 26px 68px -12px rgba(15, 23, 42, 0.2),
+      0 0 0 0.5px rgba(15, 23, 42, 0.08),
+      inset 0 1px 0 var(--glass-rim-top),
+      inset 0 -0.5px 0 var(--glass-rim-bottom);
+  }
+
+  .formula-studio-header {
+    cursor: grab;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.05) 0%,
+      rgba(255, 255, 255, 0.01) 100%
+    );
+  }
+
+  .formula-studio-header:active {
+    cursor: grabbing;
+  }
+
+  [data-theme="light"] .formula-studio-header {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.7) 0%,
+      rgba(255, 255, 255, 0.18) 100%
+    );
+  }
+
+  .formula-studio-canvas {
+    background: var(--glass-surface-inset);
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+
+  [data-theme="light"] .formula-studio-canvas {
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+  }
+
+  .formula-studio-canvas:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-border-strong));
+    box-shadow:
+      0 0 0 2px var(--accent-soft),
+      inset 0 1px 2px rgba(0, 0, 0, 0.12);
+  }
+
+  .formula-studio-tile {
+    background: var(--glass-bg-pill);
+    border: 1px solid var(--glass-border);
+    color: var(--text-primary);
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      transform 120ms ease;
+  }
+
+  .formula-studio-tile:hover {
+    background: var(--glass-bg-pill-hover);
+    border-color: var(--glass-border-strong);
+  }
+
+  .formula-studio-tile:active {
+    transform: scale(0.97);
+  }
+
+  .formula-studio-resize-grip {
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    width: 18px;
+    height: 18px;
+    cursor: nwse-resize;
+    border-radius: 4px 4px 16px 4px;
+    background: linear-gradient(
+      135deg,
+      transparent 42%,
+      var(--glass-border-strong) 42%,
+      var(--glass-border-strong) 49%,
+      transparent 49%,
+      transparent 61%,
+      var(--glass-border-strong) 61%,
+      var(--glass-border-strong) 68%,
+      transparent 68%,
+      transparent 80%,
+      var(--glass-border-strong) 80%,
+      var(--glass-border-strong) 87%,
+      transparent 87%
+    );
+    opacity: 0.72;
+    transition: opacity 150ms ease;
+    touch-action: none;
+  }
+
+  .formula-studio-resize-grip:hover {
+    opacity: 1;
+  }
+}
+
+/* Native MathLive `<math-field>` integration with PrismTeX Liquid Glass themes */
+.formula-studio-mathfield {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 82px;
+  padding: 12px 20px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 1.52rem;
+  line-height: 1.4;
+  text-align: center;
+  user-select: text;
+  overflow-x: auto;
+  overflow-y: hidden;
+  --caret-color: var(--accent);
+  --primary-color: var(--accent);
+  --selection-background-color: rgba(96, 165, 250, 0.28);
+  --selection-color: var(--text-primary);
+  --text-highlight-background-color: rgba(96, 165, 250, 0.22);
+  --contains-highlight-background-color: rgba(255, 255, 255, 0.08);
+  --placeholder-color: var(--text-muted);
+  --placeholder-opacity: 0.55;
+  --smart-fence-color: var(--text-muted);
+  --smart-fence-opacity: 0.5;
+  --highlight-text: var(--text-primary);
+  --math-font-size: 1.52rem;
+  --keycap-background: transparent;
+}
+
+.formula-studio-mathfield::part(container) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+[data-theme="light"] .formula-studio-mathfield {
+  --selection-background-color: rgba(37, 99, 235, 0.2);
+  --text-highlight-background-color: rgba(37, 99, 235, 0.16);
+  --contains-highlight-background-color: rgba(15, 23, 42, 0.06);
+}
+
+.formula-studio-mathfield:focus-within {
+  outline: none;
+}
+
+/* Hide MathLive built-in toggle icons — PrismTeX provides crisp custom toolbar controls */
+.formula-studio-mathfield::part(virtual-keyboard-toggle),
+.formula-studio-mathfield::part(menu-toggle) {
+  display: none;
+}
+
+/* Style MathLive command autocomplete popover to harmonize with Liquid Glass */
+.ML__popover {
+  z-index: 200 !important;
+  background: rgb(var(--glass-elevated-rgb) / 0.96) !important;
+  backdrop-filter: blur(18px) saturate(160%) !important;
+  border: 1px solid var(--glass-border-strong) !important;
+  border-radius: 12px !important;
+  box-shadow: var(--glass-shadow-elevated) !important;
+  color: var(--text-primary) !important;
+}
+
+.ML__popover .ML__popover__item {
+  color: var(--text-primary) !important;
+}
+
+.ML__popover .ML__popover__item:hover,
+.ML__popover .ML__popover__current {
+  background: var(--accent-soft) !important;
+}

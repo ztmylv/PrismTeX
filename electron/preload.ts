@@ -86,6 +86,8 @@ const api: PrismTexApi = {
     remove: (projectId: string) => ipcRenderer.invoke('projects:remove', projectId),
     relocate: (projectId: string) => ipcRenderer.invoke('projects:relocate', projectId),
     revealInExplorer: (projectId: string) => ipcRenderer.invoke('projects:reveal', projectId),
+    getPreview: (projectId: string, filePath?: string) =>
+      ipcRenderer.invoke('projects:get-preview', projectId, filePath),
   },
   updater: {
     getState: () => ipcRenderer.invoke('updater:get-state'),

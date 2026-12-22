@@ -261,6 +261,8 @@ class KatexInlineWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const span = document.createElement('span');
     span.className = 'prism-math-inline';
+    span.dataset.prismMath = 'inline';
+    span.title = '单击编辑源码 · 双击在公式工作台打开';
     span.innerHTML = this.html;
 
     span.addEventListener('mousedown', (e) => {
@@ -308,6 +310,8 @@ class KatexDisplayWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const container = document.createElement('div');
     container.className = 'prism-math-display';
+    container.dataset.prismMath = 'display';
+    container.title = '单击编辑源码 · 双击在公式工作台打开';
 
     const inner = document.createElement('div');
     inner.className = 'prism-math-display-inner';

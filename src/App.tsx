@@ -31,6 +31,7 @@ import {
   FormulaEditorModal,
   FormulaPickBanner,
   type ExistingFormulaMatch,
+  type FormulaCommitOptions,
 } from './components/editor/FormulaEditorModal';
 import type { FormulaFormat } from './components/editor/formulaCatalog';
 import { PdfPreview, type PdfPreviewHandle } from './components/preview/PdfPreview';
@@ -205,8 +206,10 @@ export function App() {
   }, [formulaModalOpen, pickInsertMode]);
 
   const handleInsertFormulaAtCursor = useCallback(
-    (latex: string, format: FormulaFormat) => {
-      setFormulaModalOpen(false);
+    (latex: string, format: FormulaFormat, opts?: FormulaCommitOptions) => {
+      if (!opts?.keepOpen) {
+        setFormulaModalOpen(false);
+      }
       setExistingFormula(null);
       if (layoutMode === 'preview') {
         setLayoutMode('split');
@@ -221,8 +224,15 @@ export function App() {
   );
 
   const handleReplaceExistingFormula = useCallback(
-    (latex: string, format: FormulaFormat, range: { from: number; to: number }) => {
-      setFormulaModalOpen(false);
+    (
+      latex: string,
+      format: FormulaFormat,
+      range: { from: number; to: number },
+      opts?: FormulaCommitOptions
+    ) => {
+      if (!opts?.keepOpen) {
+        setFormulaModalOpen(false);
+      }
       setExistingFormula(null);
       editorRef.current?.insertFormula(latex, format, {
         replaceFrom: range.from,
@@ -231,6 +241,16 @@ export function App() {
     },
     []
   );
+
+  const handleEditExistingFormula = useCallback((found: ExistingFormulaMatch) => {
+    const pos = editorRef.current?.getCursorPosition() ?? { offset: 0, line: 1, col: 1 };
+    setFormulaCursorPos({ line: pos.line, col: pos.col });
+    setExistingFormula(found);
+    setFormulaDraft({ latex: found.latex, format: found.format });
+    setPickInsertMode(false);
+    setPickHoverPos(null);
+    setFormulaModalOpen(true);
+  }, []);
 
   const handleStartPickFormulaPosition = useCallback(
     (latex: string, format: FormulaFormat) => {
@@ -1098,6 +1118,7 @@ export function App() {
                       onPickInsert={handlePickFormulaInsert}
                       onPickHover={setPickHoverPos}
                       onOpenFormulaEditor={handleOpenFormulaEditor}
+                      onEditExistingFormula={handleEditExistingFormula}
                     />
                   </div>
                 </div>

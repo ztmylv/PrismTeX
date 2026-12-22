@@ -29,7 +29,7 @@ PrismTeX is a standalone desktop LaTeX editor and real-time PDF previewer built 
 - **Typography & Display Modes**: Offline-bundled `JetBrains Mono` with toggleable programming ligatures, CJK fallback stack, customizable font size, line height, line width (`ch`), word wrap, line numbers, and code folding across `Standard`, `Focus` (paragraph and environment dimming), and `Zen` modes.
 - **True Leading-Whitespace Indent Guides**: Viewport-scoped CodeMirror `ViewPlugin` (`indentGuidesExtension.ts`) draws hairline guides strictly inside real leading spaces and tabs—never on unindented prose or soft-wrapped lines.
 - **5-Mode Seamless KaTeX Preview**: Switch between `source` (raw LaTeX), `hover`, `inline`, `display`, and `live` (inline + display + hover). Formulas render borderlessly inline with the document flow; clicking or moving the cursor into a formula immediately unfolds the raw LaTeX source, and leaving restores the rendered math.
-- **Visual Formula Editor & Targeted Click-to-Insert**: Open via the TitleBar `Σ` button or `Ctrl+Shift+M` to build formulas with a live KaTeX preview stage, 6 categorized symbol/template palettes, and an interactive `1–6 × 1–6` custom matrix generator (`pmatrix`/`bmatrix`/`vmatrix`/`Bmatrix`). Supports inline (`$...$`), display (`$$...$$`), `equation`, and `align` wrappers, in-place replacement when opened inside an existing formula, direct insertion (`Ctrl+Enter`), and **Targeted Pick-Position Mode** (`FormulaPickBanner`) where clicking any exact position in the code editor inserts properly indented LaTeX and triggers automatic PDF recompilation.
+- **WYSIWYG Floating Formula Studio (`mathlive`) & Click-to-Insert**: Open via the TitleBar `Σ` button, `Ctrl+Shift+M`, or **double-clicking any rendered formula** in the editor. Powered by offline-bundled `mathlive` 0.111.4 (`dist/mathlive-fonts/`, 20 `.woff2` fonts), it renders as a non-blocking, draggable, and resizable Liquid Glass window (no dark backdrop scrim; position & size persisted) with direct keyboard editing, balanced smart shortcuts (`<= >= != -> => <=> +- -+ ~~ ...`, `/` fractions, `^/_`, `\command` completion without hijacking plain words), live bidirectional LaTeX source sync, fuzzy Chinese/English/LaTeX symbol search with Favorites & Recents, one-click matrix row/column controls (`+行/-行/+列/-列`) & `1–6 × 1–6` builder, Undo/Redo/Wrap helpers, continuous-insert **Pin Window** mode, in-place replacement, and **Targeted Pick-Position Mode** (`FormulaPickBanner`).
 - **LaTeX Tokenizer & Completion**: Structure-aware `StreamLanguage` highlighting covering commands, section headings, environment keywords/names, math delimiters/bodies, optional arguments, comments, citations, and cross-references, paired with environment/section folding and autocompletion.
 
 ### Multi-Engine Compilation & Lightweight Workspace
@@ -39,7 +39,9 @@ PrismTeX is a standalone desktop LaTeX editor and real-time PDF previewer built 
 - **Workspace & Diagnostics**: Collapsible multi-file tree sidebar, borderless tab bar with stable hover width, 3 starter templates (`Academic Paper`, `Math & Physics Notes`, `Chinese XeLaTeX`), PDF export, and a collapsible diagnostics/log bar with click-to-jump `file:line` navigation.
 
 ### Glass Archive Project Management System
-- **Spatial Glass Archive (`Ctrl+Shift+P`)**: Portal-mounted project center featuring a 3D perspective curved/fanned glass folder carousel (`GlassFolderCarousel`), a WebGL studio caustic backdrop (`GlassArchiveWebGL`), a 3-column inspection dossier deck (`GlassDossierDeck`), and a switchable grid view with search, pin, tag filtering, and sorting.
+- **3D Pinhole Acrylic Fan & Unfolded Dual-Page Folio (`Ctrl+Shift+P`)**: Portal-mounted project center featuring a 25-slab unified 3D pinhole acrylic glass array (`GlassFolderCarousel`) over a neutral `#030406` studio backdrop (`GlassArchiveWebGL`) with a dynamic left-third emerald slab & subsurface bleed callout card, a two-tier glowing capsule header, a sculpted S-wave emerald 3-column dossier deck (`GlassDossierDeck`), and a switchable grid view with search, pin, tag filtering, and sorting.
+  - **Physics Hover Ripple & Wheel HUD**: Hovering any project slab smoothly lifts and pulls it forward with a specular sweep and elastic neighbor ripple; scrolling the wheel scrubs projects with a frosted glass tracking bubble that auto-fades after ~1.2s.
+  - **Unfolded Dual-Page LaTeX/PDF Preview**: Left-clicking any project retracts the acrylic wings and unfolds a flat Dual-Page Liquid Glass Folio (`LatexPaperPreview`) powered by `projects.getPreview`—displaying compiled PDF Page 1 via `pdfjs-dist/legacy` (zero recompile wait) or falling back instantly to an offline LaTeX + KaTeX paper sheet.
 - **Persistent Registry & Session Restore**: Tracks projects atomically in `%APPDATA%\prismtex\projects.json` via the `window.prismtex.projects` IPC namespace. Automatically remembers and restores your last opened project, open tabs, active file, and main `.tex` entry—falling back cleanly to the demo workspace with a toast notice if a folder is missing.
 - **Safe, Non-Destructive Workflows**: Supports metadata-only project removal (never deletes disk files), folder relocation, Reveal in Explorer, inline rename/tags/notes, compile status history, folder import, and new project creation from built-in templates.
 
@@ -75,7 +77,7 @@ electron/                       # Bundled to dist-electron/*.cjs via esbuild
   synctex.ts                    # Pure TypeScript .synctex.gz / .synctex parser (forward & inverse sync)
   logParser.ts                  # Structured diagnostic parser for Tectonic & classic TeX engines
   fsManager.ts                  # Workspace management, dialogs, templates, PDF export, settings persistence
-  projectManager.ts             # Glass Archive project registry (projects.json atomic persistence, session restore, safe remove/relocate)
+  projectManager.ts             # Glass Archive project registry (projects.json atomic persistence, session restore, getProjectPreview, safe remove/relocate)
   templates.ts                  # Built-in starter templates (academic, math-notes, chinese-xelatex)
   updater.ts                    # GitHub Releases auto-updater (electron-updater + API fallback & optional PAT)
 
@@ -83,7 +85,8 @@ src/
   styles/
     tokens.ts                   # 8 background presets (BACKGROUND_PRESETS) & spring/easing MOTION_TOKENS
     index.css                   # Fonts, KaTeX CSS, Tailwind v4, theme variables, @layer components glass system
-    glassArchive.css            # Glass Archive obsidian/alabaster dot-matrix & emerald liquid glass styles
+    glassArchive.css            # Glass Archive #030406/alabaster dot-matrix, Harmony Green, unfolded folio & scroll bubble styles
+    formulaStudio.css           # Non-blocking floating MathLive WYSIWYG Formula Studio styles
   types/global.d.ts             # Ambient Window.prismtex declarations
   components/
     glass/
@@ -97,8 +100,8 @@ src/
       DynamicStatusIsland.tsx   # Centered morphing status pill (auto-collapses to 30px circular orb, expands on hover/focus) covering all 7 compile/PDF phases
     editor/
       LatexEditor.tsx           # CodeMirror 6 wrapper with granular reactive Compartments, SyncTeX jump & pick-insert API
-      formulaCatalog.ts         # Formula categories, dynamic m×n matrix builder, format wrappers & cached KaTeX renderer
-      FormulaEditorModal.tsx    # Portal-mounted visual formula editor modal & FormulaPickBanner pick-position HUD
+      formulaCatalog.ts         # Formula categories, fuzzy search, balanced MathLive shortcuts, matrix builder & cached KaTeX renderer
+      FormulaEditorModal.tsx    # Portal-mounted non-blocking MathLive WYSIWYG Formula Studio & FormulaPickBanner pick-position HUD
       indentGuidesExtension.ts  # Viewport-only leading-whitespace indent guide ViewPlugin
       latexLanguage.ts          # Structure-aware LaTeX StreamLanguage tokenizer, folding & autocompletion
       katexExtension.ts         # Seamless 5-mode KaTeX inline/display/hover preview extension
@@ -108,9 +111,10 @@ src/
     preview/
       PdfPreview.tsx            # Legacy pdfjs-dist v5 continuous high-DPI viewer, zoom, dark invert, Sync Mode
     projects/
-      GlassArchiveWebGL.tsx     # Low-power GLSL studio horizon, curved glass rail & emerald caustic glow
-      GlassFolderCarousel.tsx   # 3D perspective fanned glass folder carousel with import slot
-      GlassDossierDeck.tsx      # 3-column dossier inspection deck (timeline, metadata/tags/notes, file shortcuts)
+      GlassArchiveWebGL.tsx     # Low-power GLSL neutral #030406 studio horizon & localized Harmony Green contact bounce
+      GlassFolderCarousel.tsx   # 25-slab unified 3D pinhole acrylic fan, hover ripple, wheel HUD & unfolded dual-page folio
+      LatexPaperPreview.tsx     # Dual-mode folio preview (legacy PDF.js Page 1 + instant offline LaTeX/KaTeX paper sheet)
+      GlassDossierDeck.tsx      # 3-column dossier inspection deck (timeline, S-wave emerald pocket, metadata/tags/notes, file shortcuts)
       ProjectManagerModal.tsx   # Portal-mounted Glass Archive project center overlay (Ctrl+Shift+P)
     workspace/
       TitleBar.tsx              # Frameless titlebar, borderless file tabs, centered island & layout controls

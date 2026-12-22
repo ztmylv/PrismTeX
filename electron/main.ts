@@ -34,6 +34,7 @@ import {
 import {
   createTemplateProject,
   getInitialWorkspace,
+  getProjectPreview,
   importProjectFolder,
   listProjects,
   openProjectById,
@@ -224,6 +225,9 @@ function registerIpc() {
   ipcMain.handle('projects:remove', (_e, projectId: string) => removeProject(projectId));
   ipcMain.handle('projects:relocate', (_e, projectId: string) => relocateProject(projectId));
   ipcMain.handle('projects:reveal', (_e, projectId: string) => revealProjectInExplorer(projectId));
+  ipcMain.handle('projects:get-preview', (_e, projectId: string, filePath?: string) =>
+    getProjectPreview(projectId, filePath)
+  );
 
   // Auto-Updater
   ipcMain.handle('updater:get-state', () => getUpdateState());

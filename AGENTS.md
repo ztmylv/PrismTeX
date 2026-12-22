@@ -8,7 +8,7 @@
 **PrismTeX** is a standalone desktop LaTeX editor and real-time PDF previewer featuring an Apple macOS Tahoe / visionOS inspired **Liquid Glass** UI, customizable ambient background engine (WebGL aurora / static gradient / solid), refined spring physics animations, and zero-external-CLI **SyncTeX** bidirectional navigation.
 
 - **Stack**: Electron 36 + React 19 + TypeScript 5.8 + Vite 6 + Tailwind CSS v4 + `electron-builder` + `electron-updater`
-- **Editor**: CodeMirror 6 + offline-bundled `@fontsource/jetbrains-mono` & `@fontsource/inter` + true leading-whitespace indent guides + Typora-style 5-mode KaTeX math preview + interactive Visual Formula Editor with targeted click-to-insert mode
+- **Editor**: CodeMirror 6 + offline-bundled `@fontsource/jetbrains-mono` & `@fontsource/inter` + true leading-whitespace indent guides + Typora-style 5-mode KaTeX math preview + WYSIWYG floating Formula Studio (`mathlive` 0.111.4, offline `dist/mathlive-fonts/`) with targeted click-to-insert mode
 - **PDF Viewer**: `pdfjs-dist` v5 (`legacy` build & worker for Electron 36 / Chromium 136 compatibility) continuous high-DPI viewer with selectable text layer and 7-state compile/PDF lifecycle
 - **Motion & UI**: `motion` (`motion/react`), `lucide-react`, quantized per-size SVG displacement Liquid Glass filters, WebGL GLSL aurora / gradient / solid background engine
 - **OS Target**: Windows (PowerShell 5.1 shell environment — avoid `&&`/`||`, use `;` and check `$LASTEXITCODE`)
@@ -28,7 +28,7 @@ electron/                       # Bundled to dist-electron/*.cjs via esbuild
   synctex.ts                    # Pure TypeScript .synctex.gz / .synctex parser (forward & inverse sync)
   logParser.ts                  # Parses Tectonic, -file-line-error, classic TeX `!`, and box/LaTeX warnings
   fsManager.ts                  # Demo workspace, open folder/file dialogs, openWorkspaceAtPath, file tree, templates, PDF export, backward-compatible settings persistence
-  projectManager.ts             # Glass Archive project registry (projects.json atomic writes, live disk inspection, session restore, metadata-only remove, relocate)
+  projectManager.ts             # Glass Archive project registry (projects.json atomic writes, live disk inspection, session restore, getProjectPreview, metadata-only remove, relocate)
   templates.ts                  # Built-in starter templates (academic, math-notes, chinese-xelatex)
   updater.ts                    # GitHub Releases auto-updater (ztmylv/PrismTeX): electron-updater + GitHub API fallback + optional PAT
 
@@ -36,7 +36,8 @@ src/
   styles/
     tokens.ts                   # 8 curated BackgroundPresets (BACKGROUND_PRESETS / BACKGROUND_PRESET_ORDER) & MOTION_TOKENS
     index.css                   # Fonts, KaTeX CSS, Tailwind v4, dual-theme CSS variables, @layer components glass surfaces & keyframes
-    glassArchive.css            # Glass Archive obsidian/alabaster dot-matrix & emerald liquid glass styles (@layer components)
+    glassArchive.css            # Glass Archive #030406/alabaster dot-matrix, Harmony Green (#68e78e), unfolded folio & scroll bubble styles (@layer components)
+    formulaStudio.css           # Non-blocking floating MathLive WYSIWYG Formula Studio styles (@layer components)
   types/global.d.ts             # Window.prismtex ambient typing
   vite-env.d.ts                 # Vite client & legacy pdfjs-dist module typings
   components/
@@ -52,8 +53,8 @@ src/
       DynamicStatusIsland.tsx   # Auto-shrinking/hover-expanding centered titlebar status pill/circular orb covering all 7 CompileUiPhase states + no-engine/installing
     editor/
       LatexEditor.tsx           # CodeMirror 6 wrapper with granular reactive Compartments, jumpToLine(), formula pick/insert API, Ctrl+S, Ctrl+Shift+J, Ctrl+Shift+M, Alt+Click
-      formulaCatalog.ts         # FormulaFormat, 6 categorized KaTeX palettes, dynamic m×n buildMatrixLatex, wrapFormulaLatex & LRU renderKatexSafe
-      FormulaEditorModal.tsx    # React Portal visual formula editor modal & FormulaPickBanner floating pick-position HUD
+      formulaCatalog.ts         # FormulaFormat, 6 categorized KaTeX/MathLive palettes, keywords search, BALANCED_INLINE_SHORTCUTS, m×n matrix builder & LRU renderKatexSafe
+      FormulaEditorModal.tsx    # Portal-mounted non-blocking draggable/resizable MathLive WYSIWYG Formula Studio & FormulaPickBanner pick-position HUD
       indentGuidesExtension.ts  # Viewport-only ViewPlugin placing 1px guides strictly in real leading whitespace (^[ \t]+)
       latexLanguage.ts          # Structure-aware StreamLanguage syntax, foldService (\begin/\end & \section), smart autocompletion
       katexExtension.ts         # Seamless borderless 5-mode KaTeX preview ('source' | 'hover' | 'inline' | 'display' | 'live')
@@ -63,10 +64,11 @@ src/
     preview/
       PdfPreview.tsx            # Legacy pdfjs-dist v5 viewer, zoom, dark invert, 7-state empty/error handling, Sync Mode click handler & highlight rects
     projects/
-      GlassArchiveWebGL.tsx     # Low-power GLSL studio horizon, curved glass rail & caustic emerald glow tracking focus offset
-      GlassFolderCarousel.tsx   # 3D perspective fanned/curved glass folder carousel with import slot & keyboard/wheel navigation
-      GlassDossierDeck.tsx      # 3-column dossier inspection deck (timeline, emerald pocket metadata/tags/notes, file shortcuts)
-      ProjectManagerModal.tsx   # Portal-mounted Glass Archive Project Manager overlay (Ctrl+Shift+P), filter bar, grid view & template creator
+      GlassArchiveWebGL.tsx     # Low-power GLSL neutral #030406 studio horizon & localized Harmony Green contact bounce
+      GlassFolderCarousel.tsx   # 25-slab unified 3D pinhole acrylic fan, rAF hover lift/ripple, wheel HUD bubble & flank-retracting unfolded Dual-Page Folio
+      LatexPaperPreview.tsx     # Dual-mode folio preview (pdfjs-dist/legacy Page 1 canvas + offline parseLatexDocumentPreview KaTeX paper sheet)
+      GlassDossierDeck.tsx      # 3-column dossier inspection deck (timeline, sculpted S-wave emerald pocket metadata/tags/notes, file shortcuts)
+      ProjectManagerModal.tsx   # Portal-mounted Glass Archive Project Manager overlay (Ctrl+Shift+P), 2-tier capsule bar, preview cache, grid view & template creator
     workspace/
       TitleBar.tsx              # Frameless 3-column grid titlebar, PrismLogo, borderless tabs (layoutId), centered status island & controls
       WorkspaceSidebar.tsx      # Default-collapsed multi-file sidebar & templates
@@ -111,7 +113,7 @@ electron-builder.yml            # Windows x64 NSIS packaging (release/PrismTeX-S
    - CodeMirror 6 with offline-bundled `JetBrains Mono` (ligatures toggleable) and CJK font fallback stack.
    - True leading-whitespace indent guides (`indentGuidesExtension.ts`) — never draw guides on prose or soft-wrapped lines.
    - 5-mode KaTeX math preview (`MathPreviewMode`: `source`, `hover`, `inline`, `display`, `live`) with borderless inline/display rendering; clicking or moving the cursor into a formula unfolds raw LaTeX cleanly.
-   - Interactive Visual Formula Editor (`FormulaEditorModal.tsx`, `formulaCatalog.ts`, `Ctrl+Shift+M` / TitleBar `Σ` button): live KaTeX preview, 6 palettes + `1–6 × 1–6` custom matrix builder, direct/replace insertion, and targeted click-to-insert mode (`FormulaPickBanner` + `.cm-pick-insert-mode` capture-phase coordinate picking that preempts KaTeX widget `mousedown` while keeping scrollbars draggable).
+   - WYSIWYG Floating Formula Studio (`FormulaEditorModal.tsx`, `formulaCatalog.ts`, `formulaStudio.css`, `Ctrl+Shift+M` / TitleBar `Σ` button / double-click rendered KaTeX widget): powered by offline-bundled `mathlive` 0.111.4 (`copyMathLiveFontsPlugin()` in `vite.config.ts` -> `dist/mathlive-fonts/`, 20 `.woff2` fonts). Renders as a non-blocking draggable/resizable Liquid Glass window (`aria-modal="false"`, no dark backdrop scrim, bounds persisted in `localStorage`) with balanced smart shortcuts (`<= >= != -> => <=> +- -+ ~~ ...`, `/` frac, `^/_`, `\command` completion without hijacking plain words), bidirectional LaTeX source sync, fuzzy symbol search + recents/favorites, matrix `+行/-行/+列/-列` & `1–6 × 1–6` builder, Undo/Redo/Wrap helpers, continuous-insert pin toggle, and targeted click-to-insert mode (`FormulaPickBanner`).
    - 3 display mode presets (`standard`, `focus`, `zen`) and 4 translucent editor themes (`obsidian-glass`, `aurora-dusk`, `glacier-light`, `nordic-mist`).
 5. **3-Layer Liquid Glass & Background Customization**:
    - **Layer 1 (Background)**: `BackgroundType` (`aurora` | `gradient` | `solid`) + 8 `BackgroundPresetId` presets (`obsidian`, `graphite`, `midnight`, `ocean`, `arctic`, `ivory`, `sage`, `lavender`) + custom solid HEX, 3 aurora colors, speed, brightness, and saturation; `gradient` and `solid` run zero WebGL/RAF loops, and `aurora` throttles in `focus`/`zen` modes.
@@ -119,7 +121,8 @@ electron-builder.yml            # Windows x64 NSIS packaging (release/PrismTeX-S
    - **Layer 3 (Floating Chrome)**: Floating pills, popovers, and modals use `<LiquidGlass refractive>` with rim-only bevel displacement and live `glassOpacity` / `glassBlur` / `glassRefraction` controls.
    - Floating overlays (`DisplaySettingsDrawer`, `FormulaEditorModal`, `FormulaPickBanner`, `EngineSetupModal`, `UpdateModal`, `ProjectManagerModal`) MUST render via `createPortal(..., document.body)` with `position: fixed`, adaptive light/dark `.modal-backdrop-scrim` contrast for legibility across light and dark themes, viewport clamping, click-outside & `Escape` dismissal, and focus restoration so they never squeeze `<main>`.
 6. **Glass Archive Project Management System**:
-   - Persistent `projects.json` registry in `%APPDATA%\prismtex` (overridable via `PRISMTEX_TEST_DATA_DIR`) using atomic writes and deterministic SHA-1 16-char project IDs exposed under the `projects` IPC namespace (`window.prismtex.projects.*`).
+   - Persistent `projects.json` registry in `%APPDATA%\prismtex` (overridable via `PRISMTEX_TEST_DATA_DIR`) using atomic writes and deterministic SHA-1 16-char project IDs exposed under the `projects` IPC namespace (`window.prismtex.projects.*`), including instant zero-compile `projects.getPreview(projectId, filePath?)` (12-char SHA-1 build-cache PDF lookup or project PDF + capped UTF-8 `.tex` source).
+   - 25-slab unified 3D pinhole acrylic glass fan (`GlassFolderCarousel.tsx`) over a neutral `#030406` studio backdrop with left-third emerald selected slab and dynamic milky-to-emerald callout card; auto-sleeping `rAF` hover lift/pull/specular-sweep/neighbor-ripple, wheel-scroll tracking frosted glass HUD bubble (`~1.2s` auto-fade), and left-click flank retraction unfolding the Dual-Page Liquid Glass Folio (`LatexPaperPreview.tsx`: legacy `pdfjs-dist` Page 1 canvas or instant offline LaTeX + KaTeX paper sheet; two-step `Escape` folds folio before closing modal).
    - Remembers the last opened project, active file, open tabs, and main `.tex` entry across restarts (`getInitialWorkspace`), gracefully falling back to the demo workspace with a non-intrusive toast if the last folder was moved or deleted.
    - Safe metadata-only removal (`removeProject` never deletes files on disk), relocate with ID collision merge, reveal in Explorer, live disk file inspection, pinned-first sorting, compile status tracking (`success` / `warning` / `error` / `uncompiled`), and template creation (`academic`, `math-notes`, `chinese-xelatex`).
    - Accessible via the TitleBar project archive trigger next to `PrismLogo`, the sidebar `项目中心` button, or `Ctrl+Shift+P`.

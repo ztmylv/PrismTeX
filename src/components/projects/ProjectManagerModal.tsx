@@ -24,6 +24,7 @@ import type {
   AppTheme,
   CreateTemplateProjectOptions,
   ProjectCompileStatus,
+  ProjectPreviewData,
   ProjectRecord,
   ProjectUpdatePatch,
   TemplateId,
@@ -161,6 +162,16 @@ export function ProjectManagerModal({
   const [createError, setCreateError] = useState<string | null>(null);
   const [deckEditing, setDeckEditing] = useState(false);
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
+  const [selectedScreenX, setSelectedScreenX] = useState(-0.4);
+  const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
+  const [activePreview, setActivePreview] = useState<ProjectPreviewData | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewViewMode, setPreviewViewMode] = useState<'pdf' | 'latex'>('latex');
+  const previewCacheRef = useRef<Map<string, ProjectPreviewData>>(new Map());
+  const previewReqIdRef = useRef(0);
+  const stage1Neutral =
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as { __PRISMTEX_GA_STAGE1__?: boolean }).__PRISMTEX_GA_STAGE1__);
 
   const tagsDropdownRef = useRef<HTMLDivElement | null>(null);
   const sortDropdownRef = useRef<HTMLDivElement | null>(null);
@@ -240,6 +251,68 @@ export function ProjectManagerModal({
     return () => window.removeEventListener('mousedown', onDown);
   }, [open, tagsOpen, sortOpen]);
 
+  // Clear unfolded folio & preview cache when modal closes
+  useEffect(() => {
+    if (!open) {
+      setExpandedProjectId(null);
+      setActivePreview(null);
+      previewCacheRef.current.clear();
+    }
+  }, [open]);
+
+  const loadPreviewForProject = useCallback(async (projectId: string, preferredFile?: string) => {
+    const cacheKey = `${projectId}::${preferredFile ?? ''}`;
+    const cached = previewCacheRef.current.get(cacheKey);
+    if (cached) {
+      setActivePreview(cached);
+      setPreviewViewMode(cached.pdfData ? 'pdf' : 'latex');
+      setPreviewLoading(false);
+      return;
+    }
+
+    const reqId = ++previewReqIdRef.current;
+    setPreviewLoading(true);
+    try {
+      const data = await window.prismtex?.projects.getPreview(projectId, preferredFile);
+      if (reqId !== previewReqIdRef.current) return;
+      if (data) {
+        previewCacheRef.current.set(cacheKey, data);
+        setActivePreview(data);
+        setPreviewViewMode(data.pdfData ? 'pdf' : 'latex');
+      } else {
+        setActivePreview(null);
+      }
+    } catch {
+      if (reqId === previewReqIdRef.current) {
+        setActivePreview(null);
+      }
+    } finally {
+      if (reqId === previewReqIdRef.current) {
+        setPreviewLoading(false);
+      }
+    }
+  }, []);
+
+  const handleExpandProject = useCallback(
+    (projectId: string | null) => {
+      setExpandedProjectId(projectId);
+      if (projectId) {
+        void loadPreviewForProject(projectId);
+      } else {
+        setActivePreview(null);
+      }
+    },
+    [loadPreviewForProject]
+  );
+
+  const handleSelectPreviewFile = useCallback(
+    (filePath: string) => {
+      if (!expandedProjectId) return;
+      void loadPreviewForProject(expandedProjectId, filePath);
+    },
+    [expandedProjectId, loadPreviewForProject]
+  );
+
   // Keyboard shortcuts: Escape, ArrowLeft/Right, Enter
   useEffect(() => {
     if (!open) return;
@@ -266,6 +339,11 @@ export function ProjectManagerModal({
         if (sortOpen) {
           e.preventDefault();
           setSortOpen(false);
+          return;
+        }
+        if (expandedProjectId) {
+          e.preventDefault();
+          setExpandedProjectId(null);
           return;
         }
         if (deckEditing || inEditable) {
@@ -299,6 +377,7 @@ export function ProjectManagerModal({
     createOpen,
     tagsOpen,
     sortOpen,
+    expandedProjectId,
     deckEditing,
     viewMode,
     filteredProjects,
@@ -368,10 +447,6 @@ export function ProjectManagerModal({
   const activeBarStatus = activeBarProject
     ? GRID_STATUS_META[activeBarProject.lastCompileStatus]
     : null;
-  const focusOffset =
-    filteredProjects.length <= 1
-      ? 0
-      : (activeIndex / (filteredProjects.length - 1) - 0.5) * 1.4;
   const hasFilters = Boolean(searchQuery.trim() || selectedTags.length > 0 || pinnedOnly);
 
   return createPortal(
@@ -387,13 +462,14 @@ export function ProjectManagerModal({
           onMouseMove={handlePointerMove}
           className="ga-root fixed inset-0 z-[80] flex flex-col overflow-hidden select-none"
         >
-          {/* ClauseOS Blue Charcoal WebGL caustic glow + 22px micro-dot matrix */}
+          {/* Neutral black (#030406) WebGL backdrop with localized contact bounce */}
           <GlassArchiveWebGL
             theme={theme}
             active={open}
-            focusOffset={focusOffset}
+            focusOffset={selectedScreenX}
             pointerX={pointer.x}
             pointerY={pointer.y}
+            neutral={stage1Neutral}
           />
 
           {/* Two-Tier ClauseOS Floating Capsule Header */}
@@ -741,10 +817,20 @@ export function ProjectManagerModal({
                     projects={filteredProjects}
                     activeIndex={activeIndex}
                     currentProjectId={currentProjectId}
+                    theme={theme}
                     onChangeIndex={setActiveIndex}
-                    onOpenProject={(id) => void onOpenProject(id)}
+                    onOpenProject={(id, file) => void onOpenProject(id, file)}
                     onImportFolder={() => void handleImport()}
                     formatRelativeTime={formatRelativeTime}
+                    expandedProjectId={expandedProjectId}
+                    onExpandProject={handleExpandProject}
+                    preview={activePreview}
+                    previewLoading={previewLoading}
+                    previewViewMode={previewViewMode}
+                    onPreviewViewModeChange={setPreviewViewMode}
+                    onSelectPreviewFile={handleSelectPreviewFile}
+                    stage1Neutral={stage1Neutral}
+                    onSelectedScreenXChange={setSelectedScreenX}
                   />
                 </div>
 
