@@ -36,7 +36,7 @@ src/
   styles/
     tokens.ts                   # 8 curated BackgroundPresets (BACKGROUND_PRESETS / BACKGROUND_PRESET_ORDER) & MOTION_TOKENS
     index.css                   # Fonts, KaTeX CSS, Tailwind v4, dual-theme CSS variables, @layer components glass surfaces & keyframes
-    glassArchive.css            # Glass Archive #030406/alabaster dot-matrix, Harmony Green (#68e78e), unfolded folio & scroll bubble styles (@layer components)
+    glassArchive.css            # Glass Archive #070a0d/pearl side-view file drawer, Harmony Green (#68e78e), folio & drawer pill styles (@layer components)
     formulaStudio.css           # Non-blocking floating MathLive WYSIWYG Formula Studio styles (@layer components)
   types/global.d.ts             # Window.prismtex ambient typing
   vite-env.d.ts                 # Vite client & legacy pdfjs-dist module typings
@@ -64,11 +64,11 @@ src/
     preview/
       PdfPreview.tsx            # Legacy pdfjs-dist v5 viewer, zoom, dark invert, 7-state empty/error handling, Sync Mode click handler & highlight rects
     projects/
-      GlassArchiveWebGL.tsx     # Low-power GLSL neutral #030406 studio horizon & localized Harmony Green contact bounce
-      GlassFolderCarousel.tsx   # 25-slab unified 3D pinhole acrylic fan, rAF hover lift/ripple, wheel HUD bubble & flank-retracting unfolded Dual-Page Folio
+      GlassArchiveWebGL.tsx     # Calm Rhine-Lab obsidian #070a0d / light #edf2f6 studio backdrop with restrained contact pool tracking previewId
+      GlassFolderCarousel.tsx   # Oblique side-view physical file drawer (parallel rail, L->R occlusion, damped springs, wheel pointer lock, 3-stage spine-hinged unfold)
       LatexPaperPreview.tsx     # Dual-mode folio preview (pdfjs-dist/legacy Page 1 canvas + offline parseLatexDocumentPreview KaTeX paper sheet)
-      GlassDossierDeck.tsx      # 3-column dossier inspection deck (timeline, sculpted S-wave emerald pocket metadata/tags/notes, file shortcuts)
-      ProjectManagerModal.tsx   # Portal-mounted Glass Archive Project Manager overlay (Ctrl+Shift+P), 2-tier capsule bar, preview cache, grid view & template creator
+      GlassDossierDeck.tsx      # 3-column dossier inspection deck with per-project draft preservation map (draftsRef) & frozen editing state
+      ProjectManagerModal.tsx   # Portal-mounted Glass Archive Project Manager overlay (Ctrl+Shift+P), unified previewId, previewReqIdRef race guard, grid view & template creator
     workspace/
       TitleBar.tsx              # Frameless 3-column grid titlebar, PrismLogo, borderless tabs (layoutId), centered status island & controls
       WorkspaceSidebar.tsx      # Default-collapsed multi-file sidebar & templates
@@ -122,7 +122,8 @@ electron-builder.yml            # Windows x64 NSIS packaging (release/PrismTeX-S
    - Floating overlays (`DisplaySettingsDrawer`, `FormulaEditorModal`, `FormulaPickBanner`, `EngineSetupModal`, `UpdateModal`, `ProjectManagerModal`) MUST render via `createPortal(..., document.body)` with `position: fixed`, adaptive light/dark `.modal-backdrop-scrim` contrast for legibility across light and dark themes, viewport clamping, click-outside & `Escape` dismissal, and focus restoration so they never squeeze `<main>`.
 6. **Glass Archive Project Management System**:
    - Persistent `projects.json` registry in `%APPDATA%\prismtex` (overridable via `PRISMTEX_TEST_DATA_DIR`) using atomic writes and deterministic SHA-1 16-char project IDs exposed under the `projects` IPC namespace (`window.prismtex.projects.*`), including instant zero-compile `projects.getPreview(projectId, filePath?)` (12-char SHA-1 build-cache PDF lookup or project PDF + capped UTF-8 `.tex` source).
-   - 25-slab unified 3D pinhole acrylic glass fan (`GlassFolderCarousel.tsx`) over a neutral `#030406` studio backdrop with left-third emerald selected slab and dynamic milky-to-emerald callout card; auto-sleeping `rAF` hover lift/pull/specular-sweep/neighbor-ripple, wheel-scroll tracking frosted glass HUD bubble (`~1.2s` auto-fade), and left-click flank retraction unfolding the Dual-Page Liquid Glass Folio (`LatexPaperPreview.tsx`: legacy `pdfjs-dist` Page 1 canvas or instant offline LaTeX + KaTeX paper sheet; two-step `Escape` folds folio before closing modal).
+   - **Interactive Side-View Physical File Drawer** (`GlassFolderCarousel.tsx`): unified oblique parallel rail (`pt(s,t)=[x+s*w, y+t*h-s*d]`) with **left-to-right physical painter's occlusion** (each left folder's right half tucks cleanly behind its right neighbor's crisp spine so every spine label stays unobstructed), real-project count + smooth `scrollOffset` for 40+ projects, single `previewId` source of truth, static resting-spine hit-zones with `8px` hysteresis, wheel/trackpad accumulation + stationary pointer lock (`>=7px` travel to unlock), 4-substep damped spring physics (lift/pull/emerald, neighbor parting `[0, 36, 15, 5]` right / `[0, 26, 12, 4]` left, auto-sleeping `rAF`, `prefers-reduced-motion`), and continuous 3-stage spine-hinged unfold trajectory (`p: 0->1`, rising on top at `p > 0.12`) with pixel-aligned real-DOM hand-off (`f >= 0.72`) to `<LatexPaperPreview />` and exact reverse close on `Esc` (two-step `Escape` folds folio before closing modal).
+   - `ProjectManagerModal.tsx` & `GlassDossierDeck.tsx`: unified `previewId`, frozen dossier during `deckEditing`, per-`project.id` draft map (`draftsRef`) so mouse sweeping never wipes unsaved rename/note/tag edits, monotonic `previewReqIdRef` invalidating stale async `getPreview` calls, and strict expanded-state input isolation.
    - Remembers the last opened project, active file, open tabs, and main `.tex` entry across restarts (`getInitialWorkspace`), gracefully falling back to the demo workspace with a non-intrusive toast if the last folder was moved or deleted.
    - Safe metadata-only removal (`removeProject` never deletes files on disk), relocate with ID collision merge, reveal in Explorer, live disk file inspection, pinned-first sorting, compile status tracking (`success` / `warning` / `error` / `uncompiled`), and template creation (`academic`, `math-notes`, `chinese-xelatex`).
    - Accessible via the TitleBar project archive trigger next to `PrismLogo`, the sidebar `项目中心` button, or `Ctrl+Shift+P`.

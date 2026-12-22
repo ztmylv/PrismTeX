@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowUpRight,
   ChevronRight,
   FileCode2,
   FileText,
+  FolderPlus,
   Minimize2,
   Sparkles,
 } from 'lucide-react';
@@ -17,30 +19,21 @@ import { LatexPaperPreview } from './LatexPaperPreview';
 
 export interface GlassFolderCarouselProps {
   projects: ProjectRecord[];
-  activeIndex: number;
+  previewId: string | null;
   currentProjectId: string | null;
   theme?: AppTheme;
-  onChangeIndex: (index: number) => void;
+  onPreviewChange: (projectId: string) => void;
   onOpenProject: (projectId: string, preferredFile?: string) => void;
   onImportFolder: () => void;
   formatRelativeTime: (ts: number) => string;
-  /** Controlled unfolded folio state (optional; works controlled or standalone) */
-  expandedProjectId?: string | null;
-  onExpandProject?: (projectId: string | null) => void;
+  expandedProjectId: string | null;
+  onExpandProject: (projectId: string | null) => void;
   preview?: ProjectPreviewData | null;
   previewLoading?: boolean;
   previewViewMode?: 'pdf' | 'latex';
   onPreviewViewModeChange?: (mode: 'pdf' | 'latex') => void;
   onSelectPreviewFile?: (filePath: string) => void;
-  /** Internal flag for Stage 1 pure geometry verification */
-  stage1Neutral?: boolean;
-  onSelectedScreenXChange?: (normX: number) => void;
-}
-
-interface Vec3 {
-  x: number;
-  y: number;
-  z: number;
+  onPreviewScreenOffsetChange?: (normX: number) => void;
 }
 
 interface Pt2 {
@@ -48,112 +41,59 @@ interface Pt2 {
   y: number;
 }
 
-interface SlabSpring {
-  hover: number;
-  offsetX: number;
-  liftY: number;
-  pullZ: number;
-  sheen: number;
+interface FolderSpring {
+  a: number;
+  v: number;
+  shift: number;
 }
 
-interface ProjectedSlab {
-  slotIndex: number;
-  projectIndex: number | null;
-  project: ProjectRecord | null;
-  isSelected: boolean;
-  innerFace: [Pt2, Pt2, Pt2, Pt2];
-  frontEdge: [Pt2, Pt2, Pt2, Pt2];
-  docSheet: [Pt2, Pt2, Pt2, Pt2];
-  docLines: Array<[Pt2, Pt2]>;
-  sortDepth: number;
-  centerX: number;
-  worldX: number;
-  exposedSide: 'right' | 'left' | 'edge';
-  frontTopY: number;
-  frontBotY: number;
-  slabWidthPx: number;
-  hoverAmount: number;
-  sheenPos: number;
-}
+// Unified logical coordinate system (matches drawer.html oblique side-view proportions)
+const VB_W = 1360;
+const VB_H = 448;
+const PITCH_X = 82;
+const BASE_W = 121;
+const BASE_H = 200;
+const BASE_D = 54;
+const BASE_Y = 148;
+const RAIL_Y = 356;
 
-const SLAB_COUNT = 25;
-const CENTER_SLOT = 12;
-const DEFAULT_SELECTED_SLOT = 7;
+// Centered reading geometry for Stage 3 (unfolded dual-page folio, 278..1077 -> midpoint 677.5)
+const SPINE_X = 564;
+const LEFT_COVER_W = 286;
+const RIGHT_PAGE_W = 508;
+const READ_Y = 58;
+const READ_H = 342;
+const SPINE_GAP = 5;
 
-const VB_W = 1280;
-const VB_H = 268;
-const CX = VB_W / 2;
-const CY = 128;
-
-const CAM_Y = -26;
-const CAM_Z = 560;
-const FOCAL = 820;
-
-const SLAB_PITCH_X = 27.6;
-const SLAB_THICK = 3.1;
-const SLAB_H = 124;
-const SLAB_D = 126;
+const NEIGHBOR_LEFT_OFFSETS = [0, 26, 12, 4];
+const NEIGHBOR_RIGHT_OFFSETS = [0, 36, 15, 5];
 
 const STATUS_DOT: Record<ProjectCompileStatus, { label: string; color: string }> = {
-  success: { label: '编译通过', color: '#4ade80' },
+  success: { label: '编译通过', color: '#68e78e' },
   warning: { label: '存在警告', color: '#fbbf24' },
   error: { label: '编译失败', color: '#fb7185' },
   uncompiled: { label: '未编译', color: '#94a3b8' },
 };
 
-function projectPoint(p: Vec3): Pt2 {
-  const dz = Math.max(40, CAM_Z - p.z);
-  return {
-    x: CX + (p.x / dz) * FOCAL,
-    y: CY + ((p.y - CAM_Y) / dz) * FOCAL,
-  };
+const clamp = (x: number, l = 0, h = 1) => Math.min(h, Math.max(l, x));
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const ease = (t: number) => t * t * (3 - 2 * t);
+const stage = (z: number, a: number, b: number) => ease(clamp((z - a) / (b - a)));
+const numLabel = (i: number) => String(i + 1).padStart(2, '0');
+
+function polyPoints(arr: Array<[number, number]>, pt: (s: number, t: number) => Pt2): string {
+  return arr
+    .map(([s, t]) => {
+      const p = pt(s, t);
+      return `${p.x.toFixed(2)},${p.y.toFixed(2)}`;
+    })
+    .join(' ');
 }
 
-function transformSlabLocal(
-  lx: number,
-  ly: number,
-  lz: number,
-  worldX: number,
-  worldY: number,
-  worldZ: number,
-  tiltZRad: number
-): Vec3 {
-  const cos = Math.cos(tiltZRad);
-  const sin = Math.sin(tiltZRad);
-  const rx = lx * cos - ly * sin;
-  const ry = lx * sin + ly * cos;
-  return {
-    x: worldX + rx,
-    y: worldY + ry,
-    z: worldZ + lz,
-  };
-}
-
-function roundedQuadPath(pts: [Pt2, Pt2, Pt2, Pt2], radius: number): string {
-  const n = pts.length;
-  let d = '';
-  for (let i = 0; i < n; i++) {
-    const prev = pts[(i - 1 + n) % n];
-    const curr = pts[i];
-    const next = pts[(i + 1) % n];
-    const v1x = prev.x - curr.x;
-    const v1y = prev.y - curr.y;
-    const v2x = next.x - curr.x;
-    const v2y = next.y - curr.y;
-    const len1 = Math.hypot(v1x, v1y) || 1;
-    const len2 = Math.hypot(v2x, v2y) || 1;
-    const r = Math.min(radius, len1 * 0.35, len2 * 0.35);
-    const p1x = curr.x + (v1x / len1) * r;
-    const p1y = curr.y + (v1y / len1) * r;
-    const p2x = curr.x + (v2x / len2) * r;
-    const p2y = curr.y + (v2y / len2) * r;
-    d += `${i === 0 ? 'M' : 'L'} ${p1x.toFixed(2)} ${p1y.toFixed(2)} Q ${curr.x.toFixed(2)} ${curr.y.toFixed(2)} ${p2x.toFixed(2)} ${p2y.toFixed(2)} `;
-  }
-  return `${d}Z`;
-}
-
-function lerpPt(a: Pt2, b: Pt2, t: number): Pt2 {
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+function shortSpineName(name: string): string {
+  const clean = name.trim();
+  if (clean.length <= 9) return clean;
+  return `${clean.slice(0, 8)}…`;
 }
 
 function baseName(filePath: string): string {
@@ -161,952 +101,1097 @@ function baseName(filePath: string): string {
   return parts[parts.length - 1] || filePath;
 }
 
-function makeInitialSprings(): SlabSpring[] {
-  return Array.from({ length: SLAB_COUNT }, () => ({
-    hover: 0,
-    offsetX: 0,
-    liftY: 0,
-    pullZ: 0,
-    sheen: 0,
-  }));
-}
-
-function projectSlab(opts: {
-  slotIndex: number;
-  selectedSlot: number;
-  project: ProjectRecord | null;
-  projectIndex: number | null;
-  isSelected: boolean;
-  stage1Neutral: boolean;
-  spring: SlabSpring;
-  expandProgress: number;
-}): ProjectedSlab {
-  const {
-    slotIndex,
-    selectedSlot,
-    project,
-    projectIndex,
-    isSelected,
-    stage1Neutral,
-    spring,
-    expandProgress,
-  } = opts;
-
-  const rel = slotIndex - CENTER_SLOT; // -12 .. +12
-  let baseX = rel * SLAB_PITCH_X;
-  let baseZ = 0;
-
-  if (!stage1Neutral) {
-    const distFromSel = slotIndex - selectedSlot;
-    if (isSelected) {
-      baseZ = 34;
-    } else if (distFromSel !== 0) {
-      const partSign = distFromSel > 0 ? 1 : -1;
-      const falloff = Math.exp(-Math.abs(distFromSel) * 0.55);
-      baseX += partSign * 8.5 * falloff;
-    }
-  }
-
-  // Symmetric flank retraction when the center dual-page folio unfolds (expandProgress: 0 -> 1)
-  // Left half (0..11) packs cleanly into ~0..21% left wing; right half (12..24) into ~79..100% right wing.
-  if (expandProgress > 0.001) {
-    if (slotIndex < CENTER_SLOT) {
-      const norm = slotIndex / (CENTER_SLOT - 1); // 0 (far left) .. 1 (inner left)
-      const targetWingX = -352 + norm * 116; // tightly packed left mirrored wing
-      baseX += (targetWingX - baseX) * expandProgress;
-    } else {
-      const norm = (slotIndex - CENTER_SLOT) / (SLAB_COUNT - 1 - CENTER_SLOT); // 0 (inner right) .. 1 (far right)
-      const targetWingX = 236 + norm * 116; // tightly packed right mirrored wing
-      baseX += (targetWingX - baseX) * expandProgress;
-    }
-    baseZ -= 18 * expandProgress;
-  }
-
-  // Apply continuous hover lift/pull & neighbor ripple springs
-  const worldX = baseX + spring.offsetX;
-  const worldY = spring.liftY;
-  const worldZ = baseZ + spring.pullZ;
-
-  // Symmetric A-frame tilt around Z
-  const tiltZRad = (rel / 12) * 0.16;
-
-  const hx = SLAB_THICK / 2;
-  const hy = SLAB_H / 2;
-  const hz = SLAB_D / 2;
-
-  const pt = (lx: number, ly: number, lz: number) =>
-    projectPoint(transformSlabLocal(lx, ly, lz, worldX, worldY, worldZ, tiltZRad));
-
-  const LNT = pt(-hx, -hy, hz);
-  const LNB = pt(-hx, hy, hz);
-  const LFT = pt(-hx, -hy, -hz);
-  const LFB = pt(-hx, hy, -hz);
-
-  const RNT = pt(hx, -hy, hz);
-  const RNB = pt(hx, hy, hz);
-  const RFT = pt(hx, -hy, -hz);
-  const RFB = pt(hx, hy, -hz);
-
-  const isLeft = worldX < -0.1;
-  const isRight = worldX > 0.1;
-  const exposedSide: 'right' | 'left' | 'edge' = isLeft ? 'right' : isRight ? 'left' : 'edge';
-
-  const innerFace: [Pt2, Pt2, Pt2, Pt2] = isLeft
-    ? [RNT, RFT, RFB, RNB]
-    : [LNT, LFT, LFB, LNB];
-
-  const frontEdge: [Pt2, Pt2, Pt2, Pt2] = isLeft
-    ? [LNT, RNT, RNB, LNB]
-    : [RNT, LNT, LNB, RNB];
-
-  const faceX = isLeft ? hx - 0.1 : -hx + 0.1;
-  const dNT = pt(faceX, -hy + 14, hz - 12);
-  const dFT = pt(faceX, -hy + 14, -hz + 14);
-  const dFB = pt(faceX, hy - 18, -hz + 14);
-  const dNB = pt(faceX, hy - 18, hz - 12);
-  const docSheet: [Pt2, Pt2, Pt2, Pt2] = [dNT, dFT, dFB, dNB];
-
-  const docLines: Array<[Pt2, Pt2]> = [0.22, 0.34, 0.46, 0.58, 0.70].map((t, i) => {
-    const a = lerpPt(dNT, dNB, t);
-    const b = lerpPt(dFT, dFB, t);
-    return [lerpPt(a, b, 0.12), lerpPt(a, b, i === 0 ? 0.62 : 0.84)];
-  });
-
-  const frontTopY = Math.min(LNT.y, RNT.y);
-  const frontBotY = Math.max(LNB.y, RNB.y);
-  const slabMinX = Math.min(innerFace[0].x, innerFace[1].x, frontEdge[0].x);
-  const slabMaxX = Math.max(innerFace[0].x, innerFace[1].x, frontEdge[0].x);
-
-  return {
-    slotIndex,
-    projectIndex,
-    project,
-    isSelected,
-    innerFace,
-    frontEdge,
-    docSheet,
-    docLines,
-    sortDepth: Math.abs(worldX) - (isSelected ? 0.5 : 0) - spring.hover * 0.8,
-    centerX: (frontEdge[0].x + frontEdge[1].x) / 2,
-    worldX,
-    exposedSide,
-    frontTopY,
-    frontBotY,
-    slabWidthPx: Math.abs(slabMaxX - slabMinX),
-    hoverAmount: spring.hover,
-    sheenPos: spring.sheen,
-  };
-}
-
 export function GlassFolderCarousel({
   projects,
-  activeIndex,
+  previewId,
   currentProjectId,
   theme = 'dark',
-  onChangeIndex,
+  onPreviewChange,
   onOpenProject,
+  onImportFolder,
   formatRelativeTime,
-  expandedProjectId = null,
+  expandedProjectId,
   onExpandProject,
   preview = null,
   previewLoading = false,
   previewViewMode = 'latex',
   onPreviewViewModeChange,
   onSelectPreviewFile,
-  stage1Neutral = false,
-  onSelectedScreenXChange,
+  onPreviewScreenOffsetChange,
 }: GlassFolderCarouselProps) {
-  const dragRef = useRef<{ startX: number; startIndex: number; dragging: boolean }>({
-    startX: 0,
-    startIndex: 0,
-    dragging: false,
-  });
-  const wheelLockRef = useRef(0);
-  const bubbleTimerRef = useRef<number | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
 
-  const [hoveredSlot, setHoveredSlot] = useState<number | null>(null);
-  const [scrollBubbleVisible, setScrollBubbleVisible] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [pillVisible, setPillVisible] = useState(true);
+  const [tick, setTick] = useState(0);
 
-  // Continuous auto-sleeping rAF spring physics state
-  const springsRef = useRef<SlabSpring[]>(makeInitialSprings());
-  const expandRef = useRef(expandedProjectId ? 1 : 0);
-  const targetHoveredRef = useRef<number | null>(null);
-  const targetExpandedRef = useRef(Boolean(expandedProjectId));
+  // Refs for input priority, hysteresis, scroll accumulation & animation loop
+  const springsRef = useRef<Map<string, FolderSpring>>(new Map());
+  const pRef = useRef<number>(expandedProjectId ? 1 : 0);
+  const scrollRef = useRef<number>(0);
+  const targetScrollRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
   const lastTsRef = useRef<number>(0);
+  const pillTimerRef = useRef<number | null>(null);
 
-  // Render snapshot updated smoothly by rAF loop
-  const [, setTick] = useState(0);
+  // Remember which folder is physically unfolding/closing even as expandedProjectId flips null
+  const animatingExpIdRef = useRef<string | null>(expandedProjectId);
+  const expOriginRef = useRef<{ scroll: number; index: number } | null>(null);
 
-  const isExpanded = Boolean(expandedProjectId && !stage1Neutral);
-  targetHoveredRef.current = stage1Neutral ? null : hoveredSlot;
-  targetExpandedRef.current = isExpanded;
+  // Wheel accumulation + stationary pointer lock (exact prototype semantics)
+  const wheelRemRef = useRef(0);
+  const wheelWhenRef = useRef(0);
+  const lockPtrRef = useRef<{ x: number; y: number } | null>(null);
+  const lastPtrRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const lastHitIdxRef = useRef<number>(-1);
+  const dragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startScroll: number;
+    moved: boolean;
+  }>({ active: false, startX: 0, startScroll: 0, moved: false });
+  const suppressClickRef = useRef(false);
 
-  const kickSpringLoop = useCallback(() => {
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const count = projects.length;
+  const previewIdx = useMemo(() => {
+    if (count === 0) return -1;
+    if (previewId) {
+      const idx = projects.findIndex((p) => p.id === previewId);
+      if (idx >= 0) return idx;
+    }
+    return 0;
+  }, [projects, count, previewId]);
+
+  // Ensure every project has a persistent spring entry keyed by project.id
+  useEffect(() => {
+    const map = springsRef.current;
+    const alive = new Set(projects.map((p) => p.id));
+    for (const key of map.keys()) {
+      if (!alive.has(key)) map.delete(key);
+    }
+    projects.forEach((p, idx) => {
+      if (!map.has(p.id)) {
+        map.set(p.id, { a: idx === previewIdx ? 1 : 0, v: 0, shift: 0 });
+      }
+    });
+  }, [projects, previewIdx]);
+
+  // Compute natural rail start: centered when sparse (<=13 projects), left-aligned when scrolling
+  const { railStart, maxScroll } = useMemo(() => {
+    if (count === 0) return { railStart: 88, maxScroll: 0 };
+    const contentSpan = (count - 1) * PITCH_X + BASE_W + 78; // +78 gives right breathing room for +导入
+    if (contentSpan <= VB_W - 140) {
+      return {
+        railStart: Math.round((VB_W - contentSpan) / 2) + 20,
+        maxScroll: 0,
+      };
+    }
+    return {
+      railStart: 88,
+      maxScroll: Math.max(0, contentSpan - (VB_W - 120)),
+    };
+  }, [count]);
+
+  // Keep previewId smoothly scrolled inside safe horizontal margins (~15%..85%)
+  const ensurePreviewInView = useCallback(
+    (idx: number) => {
+      if (idx < 0 || maxScroll <= 0) {
+        targetScrollRef.current = 0;
+        return;
+      }
+      const centerContentX = railStart + idx * PITCH_X + BASE_W * 0.4;
+      const minScreen = VB_W * 0.16;
+      const maxScreen = VB_W * 0.80;
+      const currentScreenX = centerContentX - targetScrollRef.current;
+      if (currentScreenX < minScreen) {
+        targetScrollRef.current = clamp(centerContentX - minScreen, 0, maxScroll);
+      } else if (currentScreenX > maxScreen) {
+        targetScrollRef.current = clamp(centerContentX - maxScreen, 0, maxScroll);
+      }
+    },
+    [railStart, maxScroll]
+  );
+
+  // Refs read inside RAF loop so RAF never goes stale
+  const latestRef = useRef({
+    projects,
+    previewIdx,
+    expandedProjectId,
+    reducedMotion,
+    railStart,
+    maxScroll,
+  });
+  latestRef.current = {
+    projects,
+    previewIdx,
+    expandedProjectId,
+    reducedMotion,
+    railStart,
+    maxScroll,
+  };
+
+  const kickLoop = useCallback(() => {
     if (rafRef.current !== null) return;
     lastTsRef.current = performance.now();
 
-    const step = (ts: number) => {
-      const dt = Math.min(0.05, Math.max(0.001, (ts - lastTsRef.current) / 1000));
-      lastTsRef.current = ts;
-      const k = 1 - Math.exp(-dt * 12);
-      const kExpand = 1 - Math.exp(-dt * 9.5);
-      const hSlot = targetHoveredRef.current;
-      const tExpand = targetExpandedRef.current ? 1 : 0;
+    const step = (now: number) => {
+      rafRef.current = null;
+      const dt = clamp((now - lastTsRef.current) / 1000, 0.001, 0.035);
+      lastTsRef.current = now;
+      const {
+        projects: projs,
+        previewIdx: pIdx,
+        expandedProjectId: expId,
+        reducedMotion: reduced,
+      } = latestRef.current;
 
       let moving = false;
-      const expDelta = tExpand - expandRef.current;
-      if (Math.abs(expDelta) > 0.001) {
-        expandRef.current += expDelta * kExpand;
+
+      // Expand/collapse trajectory progress (0 -> 1 over 0.55s, exact reverse 1 -> 0)
+      const targetP = expId ? 1 : 0;
+      if (reduced) {
+        pRef.current = targetP;
+      } else if (pRef.current !== targetP) {
+        pRef.current = clamp(pRef.current + (targetP > pRef.current ? 1 : -1) * (dt / 0.55));
         moving = true;
-      } else {
-        expandRef.current = tExpand;
+      }
+      if (!expId && pRef.current <= 0.001) {
+        animatingExpIdRef.current = null;
+        expOriginRef.current = null;
       }
 
-      const springs = springsRef.current;
-      for (let s = 0; s < SLAB_COUNT; s++) {
-        const sp = springs[s];
-        const isH = hSlot === s;
+      // Smooth spring scrollOffset along the horizontal rail (locked while unfolding)
+      if (!expId && pRef.current <= 0.001) {
+        const sDelta = targetScrollRef.current - scrollRef.current;
+        if (reduced || Math.abs(sDelta) < 0.35) {
+          scrollRef.current = targetScrollRef.current;
+        } else {
+          scrollRef.current += sDelta * (1 - Math.exp(-dt * 14));
+          moving = true;
+        }
+      }
 
-        const targetHover = isH ? 1 : 0;
-        const targetLift = isH ? -10.5 : 0;
-        const targetPull = isH ? 24 : 0;
-        const targetSheen = isH ? 1 : 0;
+      // 4-substep damped springs (k=470, c=36) + elastic neighbor parting (±29, ±13, ±4)
+      const map = springsRef.current;
+      const activeIdx = expId
+        ? projs.findIndex((x) => x.id === expId)
+        : animatingExpIdRef.current
+          ? projs.findIndex((x) => x.id === animatingExpIdRef.current)
+          : pIdx;
 
-        let targetOffsetX = 0;
-        if (hSlot !== null && s !== hSlot) {
-          const dist = Math.abs(s - hSlot);
-          if (dist <= 3) {
-            const sign = s > hSlot ? 1 : -1;
-            targetOffsetX = sign * Math.exp(-dist * 0.7) * 10.5;
+      for (let i = 0; i < projs.length; i++) {
+        const pObj = projs[i];
+        let s = map.get(pObj.id);
+        if (!s) {
+          s = { a: i === activeIdx ? 1 : 0, v: 0, shift: 0 };
+          map.set(pObj.id, s);
+        }
+        const goal = i === activeIdx ? 1 : 0;
+        const diff = activeIdx >= 0 ? i - activeIdx : 99;
+        const absDiff = Math.abs(diff);
+        const offset =
+          activeIdx >= 0 && absDiff <= 3
+            ? diff > 0
+              ? NEIGHBOR_RIGHT_OFFSETS[absDiff]
+              : -NEIGHBOR_LEFT_OFFSETS[absDiff]
+            : 0;
+
+        if (reduced) {
+          s.a = goal;
+          s.v = 0;
+          s.shift = offset;
+        } else {
+          for (let j = 0; j < 4; j++) {
+            s.v += ((goal - s.a) * 470 - 36 * s.v) * (dt / 4);
+            s.a += s.v * (dt / 4);
           }
-        }
-
-        if (Math.abs(targetHover - sp.hover) > 0.001) {
-          sp.hover += (targetHover - sp.hover) * k;
-          moving = true;
-        } else {
-          sp.hover = targetHover;
-        }
-        if (Math.abs(targetOffsetX - sp.offsetX) > 0.01) {
-          sp.offsetX += (targetOffsetX - sp.offsetX) * k;
-          moving = true;
-        } else {
-          sp.offsetX = targetOffsetX;
-        }
-        if (Math.abs(targetLift - sp.liftY) > 0.01) {
-          sp.liftY += (targetLift - sp.liftY) * k;
-          moving = true;
-        } else {
-          sp.liftY = targetLift;
-        }
-        if (Math.abs(targetPull - sp.pullZ) > 0.01) {
-          sp.pullZ += (targetPull - sp.pullZ) * k;
-          moving = true;
-        } else {
-          sp.pullZ = targetPull;
-        }
-        const sheenRate = isH ? 1 - Math.exp(-dt * 4.2) : k;
-        if (Math.abs(targetSheen - sp.sheen) > 0.002) {
-          sp.sheen += (targetSheen - sp.sheen) * sheenRate;
-          moving = true;
-        } else {
-          sp.sheen = targetSheen;
+          s.shift += (offset - s.shift) * (1 - Math.exp(-dt * 19));
+          if (Math.abs(goal - s.a) + Math.abs(s.v) + Math.abs(offset - s.shift) < 0.012) {
+            s.a = goal;
+            s.v = 0;
+            s.shift = offset;
+          } else {
+            moving = true;
+          }
         }
       }
 
       setTick((t) => t + 1);
-
       if (moving) {
         rafRef.current = requestAnimationFrame(step);
-      } else {
-        rafRef.current = null;
       }
     };
 
     rafRef.current = requestAnimationFrame(step);
   }, []);
 
+  // Trigger animation loop whenever preview/expand/projects change
   useEffect(() => {
-    kickSpringLoop();
-  }, [hoveredSlot, isExpanded, kickSpringLoop]);
+    if (expandedProjectId) {
+      const idx = projects.findIndex((p) => p.id === expandedProjectId);
+      if (idx >= 0) {
+        if (animatingExpIdRef.current !== expandedProjectId) {
+          animatingExpIdRef.current = expandedProjectId;
+          expOriginRef.current = { scroll: scrollRef.current, index: idx };
+        }
+        ensurePreviewInView(idx);
+      }
+    } else if (previewIdx >= 0) {
+      ensurePreviewInView(previewIdx);
+    }
+    kickLoop();
+  }, [expandedProjectId, previewIdx, projects, ensurePreviewInView, kickLoop]);
+
+  // Dwell timer (~90ms) before revealing the single lightweight floating pill
+  useEffect(() => {
+    if (expandedProjectId) {
+      setPillVisible(false);
+      return;
+    }
+    if (pillTimerRef.current !== null) window.clearTimeout(pillTimerRef.current);
+    setPillVisible(false);
+    pillTimerRef.current = window.setTimeout(() => {
+      setPillVisible(true);
+    }, reducedMotion ? 0 : 90);
+    return () => {
+      if (pillTimerRef.current !== null) window.clearTimeout(pillTimerRef.current);
+    };
+  }, [previewId, expandedProjectId, reducedMotion]);
 
   useEffect(() => {
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-      if (bubbleTimerRef.current !== null) window.clearTimeout(bubbleTimerRef.current);
+      if (pillTimerRef.current !== null) window.clearTimeout(pillTimerRef.current);
     };
   }, []);
 
-  const totalCount = projects.length;
-  const clampedIndex = totalCount > 0 ? Math.min(Math.max(activeIndex, 0), totalCount - 1) : 0;
-
-  const { slotAssignments, selectedSlot } = useMemo(() => {
-    const assignments: Array<{ project: ProjectRecord | null; projectIndex: number | null }> =
-      Array.from({ length: SLAB_COUNT }, () => ({ project: null, projectIndex: null }));
-
-    if (totalCount === 0) {
-      return { slotAssignments: assignments, selectedSlot: DEFAULT_SELECTED_SLOT };
-    }
-
-    if (totalCount < SLAB_COUNT) {
-      let baseOffset = DEFAULT_SELECTED_SLOT - clampedIndex;
-      if (baseOffset < 0) baseOffset = 0;
-      if (baseOffset + totalCount > SLAB_COUNT) baseOffset = SLAB_COUNT - totalCount;
-
-      for (let i = 0; i < totalCount; i++) {
-        assignments[baseOffset + i] = { project: projects[i], projectIndex: i };
-      }
-      return { slotAssignments: assignments, selectedSlot: baseOffset + clampedIndex };
-    }
-
-    for (let s = 0; s < SLAB_COUNT; s++) {
-      const pIdx =
-        (((clampedIndex + (s - DEFAULT_SELECTED_SLOT)) % totalCount) + totalCount) % totalCount;
-      assignments[s] = { project: projects[pIdx], projectIndex: pIdx };
-    }
-    return { slotAssignments: assignments, selectedSlot: DEFAULT_SELECTED_SLOT };
-  }, [projects, totalCount, clampedIndex]);
-
-  const expandProgress = expandRef.current;
-
-  const { orderedSlabs, selectedSlab } = (() => {
-    const list: ProjectedSlab[] = [];
-    for (let s = 0; s < SLAB_COUNT; s++) {
-      const assigned = slotAssignments[s];
-      const isSelected = !stage1Neutral && s === selectedSlot && assigned.project !== null;
-      list.push(
-        projectSlab({
-          slotIndex: s,
-          selectedSlot,
-          project: assigned.project,
-          projectIndex: assigned.projectIndex,
-          isSelected,
-          stage1Neutral,
-          spring: springsRef.current[s],
-          expandProgress,
-        })
-      );
-    }
-
-    const sel = list[selectedSlot] ?? null;
-    const ordered = [...list].sort((a, b) => b.sortDepth - a.sortDepth);
-    return { orderedSlabs: ordered, selectedSlab: sel };
-  })();
-
+  // Exposed imperative-like lock when parent keyboard ArrowLeft/ArrowRight moves previewId
   useEffect(() => {
-    if (!selectedSlab || !onSelectedScreenXChange) return;
-    const norm = isExpanded ? 0 : (selectedSlab.centerX / VB_W - 0.5) * 2;
-    onSelectedScreenXChange(norm);
-  }, [selectedSlab?.centerX, isExpanded, onSelectedScreenXChange]);
-
-  const flashScrollBubble = useCallback(() => {
-    setScrollBubbleVisible(true);
-    if (bubbleTimerRef.current !== null) window.clearTimeout(bubbleTimerRef.current);
-    bubbleTimerRef.current = window.setTimeout(() => {
-      setScrollBubbleVisible(false);
-    }, 1200);
+    if (typeof window === 'undefined') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        lockPtrRef.current = { x: lastPtrRef.current.x, y: lastPtrRef.current.y };
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const handleWheel = useCallback(
-    (e: React.WheelEvent<HTMLDivElement>) => {
-      if (totalCount <= 1) return;
-      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      if (Math.abs(delta) < 16) return;
-      const now = performance.now();
-      if (now - wheelLockRef.current < 120) return;
-      wheelLockRef.current = now;
+  // Map client pointer coordinates to static resting spine hit-zone (NO animated SVG listeners!)
+  const hitIndexFromClient = useCallback(
+    (clientX: number, clientY: number): number => {
+      const svg = svgRef.current;
+      if (!svg || count === 0) return -1;
+      const rect = svg.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return -1;
 
-      // Wheel-scrolling folds back the unfolded folio cleanly and scrubs projects
-      if (isExpanded) {
-        onExpandProject?.(null);
+      const x = ((clientX - rect.left) * VB_W) / rect.width;
+      const y = ((clientY - rect.top) * VB_H) / rect.height;
+
+      // Vertical bounds cover full lifted folder + bottom ticks
+      if (y < 42 || y > VB_H - 8) return -1;
+      const contentX = x + scrollRef.current;
+
+      const minHitX = railStart - 34;
+      const maxHitX = railStart + (count - 1) * PITCH_X + Math.max(PITCH_X, 64);
+      if (contentX < minHitX || contentX > maxHitX) return -1;
+
+      const raw = (contentX - (railStart - PITCH_X * 0.45)) / PITCH_X;
+      let idx = clamp(Math.floor(raw), 0, count - 1);
+
+      // ~8px boundary hysteresis prevents flickering right on a spine boundary
+      if (lastHitIdxRef.current >= 0 && lastHitIdxRef.current < count && idx !== lastHitIdxRef.current) {
+        const boundaryX =
+          idx > lastHitIdxRef.current
+            ? railStart + lastHitIdxRef.current * PITCH_X + PITCH_X * 0.55
+            : railStart + lastHitIdxRef.current * PITCH_X - PITCH_X * 0.45;
+        if (Math.abs(contentX - boundaryX) < 8) {
+          idx = lastHitIdxRef.current;
+        }
       }
-
-      const dir = delta > 0 ? 1 : -1;
-      const next =
-        totalCount >= SLAB_COUNT
-          ? (clampedIndex + dir + totalCount) % totalCount
-          : Math.min(totalCount - 1, Math.max(0, clampedIndex + dir));
-      if (next !== clampedIndex) onChangeIndex(next);
-      flashScrollBubble();
+      return idx;
     },
-    [totalCount, clampedIndex, isExpanded, onExpandProject, onChangeIndex, flashScrollBubble]
+    [count, railStart]
   );
 
-  const handlePointerDown = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (isExpanded) return;
-      if ((e.target as HTMLElement).closest('button')) return;
-      dragRef.current = { startX: e.clientX, startIndex: clampedIndex, dragging: true };
+  const selectByIndex = useCallback(
+    (idx: number) => {
+      if (expandedProjectId || pRef.current > 0.01) return;
+      const clamped = clamp(idx, 0, count - 1);
+      const target = projects[clamped];
+      if (!target) return;
+      lastHitIdxRef.current = clamped;
+      if (target.id !== previewId) {
+        onPreviewChange(target.id);
+      }
     },
-    [clampedIndex, isExpanded]
+    [expandedProjectId, count, projects, previewId, onPreviewChange]
   );
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!dragRef.current.dragging || totalCount <= 1) return;
-      const dx = e.clientX - dragRef.current.startX;
-      const step = Math.round(-dx / 42);
-      const next = Math.min(totalCount - 1, Math.max(0, dragRef.current.startIndex + step));
-      if (next !== clampedIndex) {
-        onChangeIndex(next);
-        flashScrollBubble();
+      lastPtrRef.current = { x: e.clientX, y: e.clientY };
+
+      // Drag-to-scroll on drawer rail when overflow exists
+      if (dragRef.current.active && !expandedProjectId && pRef.current <= 0.01) {
+        const dx = e.clientX - dragRef.current.startX;
+        if (Math.abs(dx) > 6) {
+          dragRef.current.moved = true;
+          const rect = svgRef.current?.getBoundingClientRect();
+          const scale = rect && rect.width > 0 ? VB_W / rect.width : 1;
+          targetScrollRef.current = clamp(dragRef.current.startScroll - dx * scale, 0, maxScroll);
+          kickLoop();
+        }
+        return;
+      }
+
+      if (expandedProjectId || pRef.current > 0.01) return;
+
+      // Stationary pointer lock after wheel / keyboard navigation: unlock only after >= 7px real travel
+      if (lockPtrRef.current) {
+        const dist = Math.hypot(e.clientX - lockPtrRef.current.x, e.clientY - lockPtrRef.current.y);
+        if (dist < 7) return;
+        lockPtrRef.current = null;
+      }
+
+      const idx = hitIndexFromClient(e.clientX, e.clientY);
+      if (idx >= 0 && idx !== previewIdx) {
+        selectByIndex(idx);
       }
     },
-    [totalCount, clampedIndex, onChangeIndex, flashScrollBubble]
+    [expandedProjectId, maxScroll, kickLoop, hitIndexFromClient, previewIdx, selectByIndex]
+  );
+
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (expandedProjectId || pRef.current > 0.01) return;
+      if ((e.target as HTMLElement).closest('button')) return;
+      dragRef.current = {
+        active: true,
+        startX: e.clientX,
+        startScroll: targetScrollRef.current,
+        moved: false,
+      };
+    },
+    [expandedProjectId]
   );
 
   const endDrag = useCallback(() => {
-    dragRef.current.dragging = false;
+    if (dragRef.current.moved) {
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 40);
+    }
+    dragRef.current.active = false;
+    dragRef.current.moved = false;
   }, []);
 
+  // Wheel & trackpad accumulator (normalized deltaMode, 160ms idle reset, instant reversal, NO hard lock!)
+  const handleWheel = useCallback(
+    (e: React.WheelEvent<HTMLDivElement>) => {
+      if (expandedProjectId || pRef.current > 0.01) return;
+      if (count <= 1) return;
+      e.preventDefault();
+
+      const now = performance.now();
+      if (now - wheelWhenRef.current > 160) wheelRemRef.current = 0;
+      wheelWhenRef.current = now;
+
+      lockPtrRef.current = { x: e.clientX, y: e.clientY };
+      lastPtrRef.current = { x: e.clientX, y: e.clientY };
+
+      const raw = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      const norm = raw * (e.deltaMode === 1 ? 30 : 1);
+
+      // Instant reset when reversing scroll direction
+      if (wheelRemRef.current !== 0 && Math.sign(norm) !== Math.sign(wheelRemRef.current)) {
+        wheelRemRef.current = 0;
+      }
+      wheelRemRef.current += norm;
+
+      if (Math.abs(wheelRemRef.current) >= 70) {
+        const steps = Math.sign(wheelRemRef.current);
+        wheelRemRef.current = 0;
+        const nextIdx = clamp(previewIdx + steps, 0, count - 1);
+        if (nextIdx !== previewIdx) {
+          selectByIndex(nextIdx);
+        }
+      }
+    },
+    [expandedProjectId, count, previewIdx, selectByIndex]
+  );
+
+  // Single click expands CURRENT previewId if pointer-locked; otherwise hits folder & expands it!
+  const handleStageClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (suppressClickRef.current) return;
+      if ((e.target as HTMLElement).closest('button')) return;
+      if ((e.target as HTMLElement).closest('.ga-folio-interactive')) return;
+
+      // Clicking outside unfolded folio cleanly reverses back to drawer
+      if (expandedProjectId) {
+        onExpandProject(null);
+        return;
+      }
+      if (pRef.current > 0.05) return;
+
+      const isLocked =
+        lockPtrRef.current !== null &&
+        Math.hypot(e.clientX - lockPtrRef.current.x, e.clientY - lockPtrRef.current.y) < 7;
+
+      if (isLocked && previewIdx >= 0 && projects[previewIdx]) {
+        onExpandProject(projects[previewIdx].id);
+        return;
+      }
+
+      const idx = hitIndexFromClient(e.clientX, e.clientY);
+      if (idx < 0 || !projects[idx]) return;
+      const target = projects[idx];
+      if (target.id !== previewId) {
+        onPreviewChange(target.id);
+      }
+      lockPtrRef.current = { x: e.clientX, y: e.clientY };
+      onExpandProject(target.id);
+    },
+    [expandedProjectId, onExpandProject, previewIdx, projects, hitIndexFromClient, previewId, onPreviewChange]
+  );
+
+  // Notify parent of normalized preview screen X so ambient studio contact pool tracks smoothly
+  useEffect(() => {
+    if (!onPreviewScreenOffsetChange || previewIdx < 0) return;
+    const screenX = railStart + previewIdx * PITCH_X - scrollRef.current + BASE_W * 0.4;
+    onPreviewScreenOffsetChange((screenX / VB_W - 0.5) * 2);
+  }, [previewIdx, railStart, onPreviewScreenOffsetChange, tick]);
+
   const isLight = theme === 'light';
-  const activeProject = totalCount > 0 ? projects[clampedIndex] : null;
+  const p = pRef.current;
+  const expId = expandedProjectId ?? animatingExpIdRef.current;
+  const expIdx = expId ? projects.findIndex((x) => x.id === expId) : -1;
+  const activeProject =
+    (expId ? projects.find((x) => x.id === expId) : null) ??
+    (previewIdx >= 0 ? projects[previewIdx] : null);
   const activeStatus = activeProject ? STATUS_DOT[activeProject.lastCompileStatus] : null;
   const isCurrent = activeProject ? activeProject.id === currentProjectId : false;
 
-  const calloutStyle: React.CSSProperties = selectedSlab
-    ? {
-        left: `${Math.max(
-          2,
-          Math.min(72, ((selectedSlab.centerX + selectedSlab.slabWidthPx * 0.42 - 196) / VB_W) * 100)
-        ).toFixed(2)}%`,
-        top: `${Math.max(14, Math.min(54, ((selectedSlab.frontTopY + 14) / VB_H) * 100)).toFixed(2)}%`,
-        width: 'clamp(172px, 15.6%, 212px)',
-        opacity: Math.max(0, 1 - expandProgress * 2.2),
-        pointerEvents: expandProgress > 0.2 ? 'none' : 'auto',
-      }
-    : {};
+  const scrollX = scrollRef.current;
 
-  const scrollBubbleStyle: React.CSSProperties = selectedSlab
-    ? {
-        left: `${Math.max(10, Math.min(90, (selectedSlab.centerX / VB_W) * 100)).toFixed(2)}%`,
-        top: `${Math.max(2, ((selectedSlab.frontTopY - 38) / VB_H) * 100).toFixed(2)}%`,
-        transform: 'translate(-50%, 0)',
-      }
-    : {};
+  // Physical left-to-right painter's order so every folder `i`'s right half tucks
+  // cleanly BEHIND folder `i + 1`'s crisp left spine (every spine label stays unobstructed!).
+  // During Stage 2 preview, `previewIdx` stays physically inside its true rail slot;
+  // only once extracted clear of the slot (Stage 3: `expIdx >= 0 && p > 0.12`) does it move on top.
+  const renderOrder = useMemo(() => {
+    const floatOnTop = expIdx >= 0 && p > 0.12 ? expIdx : -1;
+    const list: number[] = [];
+    for (let i = 0; i < count; i++) {
+      if (i === floatOnTop) continue;
+      // Horizontal culling for 40+ projects (generous 240px buffer)
+      const bx = railStart + i * PITCH_X - scrollX;
+      if (p < 0.02 && (bx < -260 || bx > VB_W + 260)) continue;
+      list.push(i);
+    }
+    if (floatOnTop >= 0 && floatOnTop < count) list.push(floatOnTop);
+    return list;
+  }, [count, expIdx, railStart, scrollX, p]);
 
-  const arcHalfSpan = VB_W * 0.15;
+  // Empty decorative graduation tick count when few projects (clearly NOT interactive folders!)
+  const decorativeTickCount = count < 12 ? 12 : count;
+
+  // Current unfolded folder's final cover swing factor for pixel-aligned real DOM hand-off
+  const fFinal = expIdx >= 0 ? stage(p, 0.42, 1.0) : 0;
+  const domHandOffOpacity = fFinal > 0.72 ? stage(fFinal, 0.72, 1) : 0;
+
+  // Pill screen coordinate tracking the active preview folder
+  let pillX = VB_W / 2;
+  let pillY = 44;
+  if (previewIdx >= 0 && projects[previewIdx]) {
+    const sp = springsRef.current.get(projects[previewIdx].id);
+    const a = clamp(sp?.a ?? 1, 0, 1.05);
+    const fx = railStart + previewIdx * PITCH_X - scrollX + (sp?.shift ?? 0) - 12 * a;
+    const fy = BASE_Y - 48 * a;
+    const fd = BASE_D + 6 * a;
+    pillX = clamp(fx + 56, 128, VB_W - 128);
+    pillY = Math.max(12, fy - fd - 42);
+  }
+
   const previewFilesList = preview?.texFiles?.length
     ? preview.texFiles
     : activeProject?.previewFiles?.filter((f) => /\.tex$/i.test(f)) ?? [];
 
+  const importTailX = railStart + Math.max(0, count - 1) * PITCH_X + BASE_W + 62 - scrollX;
+  const showTailImport = !expandedProjectId && p < 0.05 && importTailX < VB_W - 84;
+
   return (
     <div
-      className="relative flex w-full select-none flex-col items-center justify-center px-3"
-      onWheel={handleWheel}
-      onPointerDown={handlePointerDown}
+      ref={stageRef}
       onPointerMove={handlePointerMove}
+      onPointerDown={handlePointerDown}
       onPointerUp={endDrag}
-      onPointerLeave={() => {
-        endDrag();
-        setHoveredSlot(null);
-      }}
       onPointerCancel={endDrag}
-      onClick={(e) => {
-        if (isExpanded && e.target === e.currentTarget) {
-          onExpandProject?.(null);
-        }
-      }}
+      onPointerLeave={endDrag}
+      onWheel={handleWheel}
+      onClick={handleStageClick}
+      className="relative flex w-full select-none flex-col items-center justify-center px-3"
     >
-      <div
-        className="relative w-full max-w-[1320px]"
-        onClick={(e) => {
-          if (isExpanded && (e.target === e.currentTarget || (e.target as Element).tagName === 'svg')) {
-            onExpandProject?.(null);
-          }
-        }}
-      >
+      <div className="relative w-full max-w-[1360px]">
         <svg
+          ref={svgRef}
           viewBox={`0 0 ${VB_W} ${VB_H}`}
           className="block h-auto w-full overflow-visible"
           role="img"
-          aria-label="PrismTeX 3D 玻璃档案阵列"
+          aria-label="PrismTeX 侧视物理文件抽屉"
         >
           <defs>
-            <linearGradient id="ga-slab-face-l" x1="0%" y1="0%" x2="100%" y2="42%">
-              <stop
-                offset="0%"
-                stopColor={isLight ? 'rgba(255,255,255,0.96)' : 'rgba(238,242,248,0.44)'}
-              />
-              <stop
-                offset="48%"
-                stopColor={isLight ? 'rgba(222,232,242,0.78)' : 'rgba(178,186,198,0.22)'}
-              />
-              <stop
-                offset="100%"
-                stopColor={isLight ? 'rgba(196,208,222,0.52)' : 'rgba(26,30,36,0.34)'}
-              />
+            {/* Resting silver-gray frosted glass gradient (dark) / pearl frosted (light) — crisper opacity for clean physical occlusion */}
+            <linearGradient id="ga-dr-back" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={isLight ? '#f8fafc' : 'rgba(130,142,154,0.92)'} />
+              <stop offset="48%" stopColor={isLight ? '#dce5ef' : 'rgba(54,64,76,0.94)'} />
+              <stop offset="100%" stopColor={isLight ? '#bac9d9' : 'rgba(18,24,31,0.97)'} />
             </linearGradient>
 
-            <linearGradient id="ga-slab-face-r" x1="100%" y1="0%" x2="0%" y2="42%">
-              <stop
-                offset="0%"
-                stopColor={isLight ? 'rgba(255,255,255,0.96)' : 'rgba(238,242,248,0.44)'}
-              />
-              <stop
-                offset="48%"
-                stopColor={isLight ? 'rgba(222,232,242,0.78)' : 'rgba(178,186,198,0.22)'}
-              />
-              <stop
-                offset="100%"
-                stopColor={isLight ? 'rgba(196,208,222,0.52)' : 'rgba(26,30,36,0.34)'}
-              />
+            <linearGradient id="ga-dr-active" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={isLight ? '#86f2a6' : '#a2f5bc'} />
+              <stop offset="48%" stopColor={isLight ? '#22c55e' : '#26ae6f'} />
+              <stop offset="100%" stopColor={isLight ? '#065f46' : '#07523a'} />
             </linearGradient>
 
-            <linearGradient id="ga-slab-emerald-face" x1="0%" y1="0%" x2="100%" y2="85%">
-              <stop offset="0%" stopColor="rgba(104, 231, 142, 0.78)" />
-              <stop offset="46%" stopColor="rgba(22, 163, 74, 0.68)" />
-              <stop offset="100%" stopColor="rgba(6, 78, 59, 0.88)" />
+            <linearGradient id="ga-dr-cover-swing" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor={isLight ? '#a7f3c2' : '#69d497'} />
+              <stop offset="58%" stopColor={isLight ? '#16a34a' : '#155d47'} />
+              <stop offset="100%" stopColor={isLight ? '#064e3b' : '#10372d'} />
             </linearGradient>
 
-            <linearGradient id="ga-slab-edge-neutral" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor={isLight ? '#ffffff' : 'rgba(248, 250, 252, 0.90)'} />
-              <stop offset="42%" stopColor={isLight ? '#cbd5e1' : 'rgba(198, 206, 218, 0.42)'} />
-              <stop offset="100%" stopColor={isLight ? '#e2e8f0' : 'rgba(235, 240, 248, 0.78)'} />
+            <linearGradient id="ga-dr-flap-rest" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={isLight ? 'rgba(255,255,255,0.90)' : 'rgba(104,114,126,0.82)'} />
+              <stop offset="55%" stopColor={isLight ? 'rgba(222,232,244,0.94)' : 'rgba(42,50,60,0.95)'} />
+              <stop offset="100%" stopColor={isLight ? 'rgba(198,212,226,0.97)' : 'rgba(20,26,34,0.98)'} />
             </linearGradient>
 
-            <linearGradient id="ga-slab-edge-emerald" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="rgba(224, 255, 234, 0.98)" />
-              <stop offset="52%" stopColor="rgba(104, 231, 142, 0.86)" />
-              <stop offset="100%" stopColor="rgba(210, 255, 224, 0.94)" />
+            <linearGradient id="ga-dr-flap-act" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={isLight ? 'rgba(134,242,166,0.94)' : 'rgba(119,230,170,0.92)'} />
+              <stop offset="60%" stopColor={isLight ? 'rgba(22,163,74,0.96)' : 'rgba(23,133,99,0.96)'} />
+              <stop offset="100%" stopColor={isLight ? 'rgba(6,78,59,0.98)' : 'rgba(16,55,45,0.98)'} />
             </linearGradient>
 
-            <linearGradient id="ga-short-arc" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor={isLight ? '#059669' : '#e2e8f0'} stopOpacity="0" />
-              <stop offset="50%" stopColor={isLight ? '#059669' : '#94e2b0'} stopOpacity="0.44" />
-              <stop offset="100%" stopColor={isLight ? '#059669' : '#e2e8f0'} stopOpacity="0" />
+            <linearGradient id="ga-dr-rail" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor={isLight ? '#cbd5e1' : '#253039'} />
+              <stop offset="100%" stopColor={isLight ? '#94a3b8' : '#0c1013'} />
             </linearGradient>
 
-            <radialGradient id="ga-sel-contact" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="rgba(86, 226, 134, 0.48)" />
-              <stop offset="55%" stopColor="rgba(16, 185, 129, 0.16)" />
-              <stop offset="100%" stopColor="rgba(16, 185, 129, 0)" />
+            <radialGradient id="ga-dr-shadow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={isLight ? 'rgba(15,23,42,0.20)' : 'rgba(0,0,0,0.78)'} />
+              <stop offset="100%" stopColor="rgba(0,0,0,0)" />
             </radialGradient>
 
-            <filter id="ga-emerald-edge-blur" x="-30%" y="-30%" width="160%" height="160%">
-              <feGaussianBlur stdDeviation="5" />
-            </filter>
+            <radialGradient id="ga-dr-green-bounce" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="rgba(92,245,162,0.34)" />
+              <stop offset="100%" stopColor="rgba(92,245,162,0)" />
+            </radialGradient>
+
+            <clipPath id="ga-dr-rail-clip">
+              <rect x="0" y="0" width={VB_W} height={VB_H} />
+            </clipPath>
           </defs>
 
-          {/* Short subtle concave hairline arc */}
-          <path
-            d={`M ${(CX - arcHalfSpan).toFixed(1)} 30 Q ${CX} -4 ${(CX + arcHalfSpan).toFixed(1)} 30`}
-            fill="none"
-            stroke="url(#ga-short-arc)"
-            strokeWidth="1"
-            opacity={1 - expandProgress * 0.65}
+          {/* Thin metallic/glass drawer rail */}
+          <rect
+            x={42}
+            y={RAIL_Y}
+            width={VB_W - 84}
+            height={2.5}
+            rx={1.2}
+            fill={isLight ? 'rgba(15,23,42,0.18)' : 'rgba(99,116,126,0.42)'}
           />
-          <circle
-            cx={CX}
-            cy={13}
-            r={3.2}
-            fill={isLight ? '#059669' : '#030406'}
-            stroke={isLight ? '#059669' : 'rgba(150, 232, 178, 0.65)'}
-            strokeWidth="1"
-            opacity={1 - expandProgress * 0.65}
+          <rect
+            x={42}
+            y={RAIL_Y + 5}
+            width={VB_W - 84}
+            height={13}
+            rx={5}
+            fill="url(#ga-dr-rail)"
           />
 
-          {/* Localized emerald contact bounce beneath selected slab */}
-          {!stage1Neutral && selectedSlab && expandProgress < 0.7 && (
-            <ellipse
-              cx={selectedSlab.centerX + selectedSlab.slabWidthPx * 0.18}
-              cy={selectedSlab.frontBotY + 8}
-              rx={Math.max(46, selectedSlab.slabWidthPx * 1.4)}
-              ry={12}
-              fill="url(#ga-sel-contact)"
-              opacity={Math.max(0, 1 - expandProgress * 1.5)}
-            />
-          )}
-
-          {/* Painter's-algorithm sorted 25 upright acrylic slabs */}
-          {orderedSlabs.map((slab) => {
-            const interactive = !stage1Neutral && slab.project !== null && slab.projectIndex !== null;
-            const isSel = !stage1Neutral && slab.isSelected;
-            // Fade out the original selected slab as the unfolded folio opens in center
-            const slabOpacity = isSel ? Math.max(0, 1 - expandProgress * 2.4) : 1;
-            if (slabOpacity <= 0.02) return null;
-
-            const faceFill = isSel
-              ? 'url(#ga-slab-emerald-face)'
-              : slab.exposedSide === 'left'
-                ? 'url(#ga-slab-face-r)'
-                : 'url(#ga-slab-face-l)';
-            const edgeFill = isSel
-              ? 'url(#ga-slab-edge-emerald)'
-              : 'url(#ga-slab-edge-neutral)';
-
-            const sweepX = slab.innerFace[0].x + (slab.innerFace[1].x - slab.innerFace[0].x) * slab.sheenPos;
-            const sweepTopY = slab.innerFace[0].y + (slab.innerFace[1].y - slab.innerFace[0].y) * slab.sheenPos;
-            const sweepBotY = slab.innerFace[3].y + (slab.innerFace[2].y - slab.innerFace[3].y) * slab.sheenPos;
-
-            return (
-              <g
-                key={`slab-${slab.slotIndex}`}
-                data-slab-slot={slab.slotIndex}
-                data-project-id={slab.project?.id ?? ''}
-                style={{ opacity: slabOpacity }}
-                className={interactive ? 'cursor-pointer' : 'pointer-events-none'}
-                onClick={
-                  interactive
-                    ? (e) => {
-                        e.stopPropagation();
-                        onChangeIndex(slab.projectIndex!);
-                        onExpandProject?.(slab.project!.id);
-                      }
-                    : undefined
-                }
-                onDoubleClick={
-                  interactive
-                    ? (e) => {
-                        e.stopPropagation();
-                        onOpenProject(slab.project!.id);
-                      }
-                    : undefined
-                }
-                onMouseEnter={
-                  interactive ? () => setHoveredSlot(slab.slotIndex) : undefined
-                }
-                onMouseLeave={interactive ? () => setHoveredSlot(null) : undefined}
-              >
-                {/* Selected emerald aura OR subtle hover aura */}
-                {(isSel || slab.hoverAmount > 0.05) && (
-                  <path
-                    d={roundedQuadPath(slab.innerFace, 7)}
-                    fill={
-                      isSel
-                        ? 'rgba(72, 224, 126, 0.30)'
-                        : `rgba(220, 255, 234, ${(slab.hoverAmount * 0.16).toFixed(3)})`
-                    }
-                    filter="url(#ga-emerald-edge-blur)"
-                  />
-                )}
-
-                {/* Exposed frosted acrylic side face */}
-                <path
-                  d={roundedQuadPath(slab.innerFace, 7)}
-                  fill={faceFill}
-                  stroke={
-                    isSel
-                      ? 'rgba(190, 255, 212, 0.78)'
-                      : slab.hoverAmount > 0.1
-                        ? `rgba(220, 255, 234, ${(0.22 + slab.hoverAmount * 0.56).toFixed(3)})`
-                        : isLight
-                          ? 'rgba(15, 23, 42, 0.14)'
-                          : 'rgba(255, 255, 255, 0.18)'
-                  }
-                  strokeWidth={isSel ? 1.0 : 0.68 + slab.hoverAmount * 0.4}
-                />
-
-                {/* Animated specular sheen sweep across glass face on hover */}
-                {slab.sheenPos > 0.03 && slab.sheenPos < 0.97 && (
-                  <line
-                    x1={sweepX}
-                    y1={sweepTopY + 3}
-                    x2={sweepX}
-                    y2={sweepBotY - 3}
-                    stroke={isSel ? 'rgba(255,255,255,0.68)' : 'rgba(255,255,255,0.48)'}
-                    strokeWidth={3.5}
-                    strokeLinecap="round"
-                    opacity={Math.sin(slab.sheenPos * Math.PI) * 0.65}
-                  />
-                )}
-
-                {/* Internal translucent document sheet & skeleton hairlines */}
-                {slab.slabWidthPx > 14 && (
-                  <g opacity={isSel ? 0.44 : isLight ? 0.56 : 0.32 + slab.hoverAmount * 0.16}>
-                    <path
-                      d={roundedQuadPath(slab.docSheet, 4)}
-                      fill={
-                        isSel
-                          ? 'rgba(235, 255, 242, 0.18)'
-                          : isLight
-                            ? 'rgba(255, 255, 255, 0.62)'
-                            : 'rgba(240, 246, 252, 0.11)'
-                      }
-                      stroke={
-                        isSel
-                          ? 'rgba(220, 255, 232, 0.38)'
-                          : isLight
-                            ? 'rgba(15, 23, 42, 0.08)'
-                            : 'rgba(255, 255, 255, 0.16)'
-                      }
-                      strokeWidth="0.55"
-                    />
-                    {slab.docLines.map(([a, b], li) => (
-                      <line
-                        key={li}
-                        x1={a.x}
-                        y1={a.y}
-                        x2={b.x}
-                        y2={b.y}
-                        stroke={
-                          isSel
-                            ? 'rgba(240, 255, 245, 0.58)'
-                            : isLight
-                              ? 'rgba(30, 41, 59, 0.22)'
-                              : 'rgba(255, 255, 255, 0.32)'
-                        }
-                        strokeWidth={li === 0 ? 1.15 : 0.75}
-                        strokeLinecap="round"
-                      />
-                    ))}
-                  </g>
-                )}
-
-                {/* Dark occluded separation crease */}
+          {/* Subtle muted empty-rail graduation ticks when project count is small */}
+          {count < 12 &&
+            Array.from({ length: decorativeTickCount }).map((_, ti) => {
+              const tx = 88 + ti * PITCH_X;
+              if (tx > VB_W - 88) return null;
+              return (
                 <line
-                  x1={slab.innerFace[1].x}
-                  y1={slab.innerFace[1].y}
-                  x2={slab.innerFace[2].x}
-                  y2={slab.innerFace[2].y}
-                  stroke={isLight ? 'rgba(15,23,42,0.16)' : 'rgba(0,0,0,0.68)'}
+                  key={`deco-${ti}`}
+                  x1={tx}
+                  y1={RAIL_Y + 26}
+                  x2={tx}
+                  y2={RAIL_Y + 31}
+                  stroke={isLight ? 'rgba(15,23,42,0.10)' : 'rgba(255,255,255,0.09)'}
                   strokeWidth="1"
                 />
+              );
+            })}
 
-                {/* Top specular rim */}
-                <line
-                  x1={slab.innerFace[0].x}
-                  y1={slab.innerFace[0].y}
-                  x2={slab.innerFace[1].x}
-                  y2={slab.innerFace[1].y}
-                  stroke={
-                    isSel
-                      ? 'rgba(232, 255, 240, 0.92)'
-                      : isLight
-                        ? 'rgba(255, 255, 255, 0.98)'
-                        : `rgba(248, 250, 252, ${(0.62 + slab.hoverAmount * 0.32).toFixed(3)})`
-                  }
-                  strokeWidth={isSel ? 1.2 : 0.85 + slab.hoverAmount * 0.3}
-                />
+          {/* Physical parallel side-view folders sorted back-to-front */}
+          <g clipPath="url(#ga-dr-rail-clip)">
+            {renderOrder.map((i) => {
+              const proj = projects[i];
+              const sp = springsRef.current.get(proj.id) ?? { a: 0, v: 0, shift: 0 };
+              const a = clamp(sp.a, 0, 1.05);
+              const isExp = i === expIdx;
+              const u = isExp ? stage(p, 0, 0.71) : 0;
+              const f = isExp ? stage(p, 0.42, 1.0) : 0;
 
-                {/* Bright refractive bottom edge */}
-                <line
-                  x1={slab.innerFace[3].x}
-                  y1={slab.innerFace[3].y}
-                  x2={slab.innerFace[2].x}
-                  y2={slab.innerFace[2].y}
-                  stroke={
-                    isSel
-                      ? 'rgba(198, 255, 218, 0.95)'
-                      : isLight
-                        ? 'rgba(15, 23, 42, 0.26)'
-                        : 'rgba(242, 246, 252, 0.82)'
-                  }
-                  strokeWidth={isSel ? 1.5 : 1.0 + slab.hoverAmount * 0.35}
-                />
+              let x = railStart + i * PITCH_X - scrollX + sp.shift - 12 * a;
+              let y = BASE_Y - 48 * a;
+              let w = BASE_W + 32 * a;
+              let h = BASE_H + 8 * a;
+              let d = BASE_D + 6 * a;
+              let folderOpacity = 1;
 
-                {/* Ultra-thin physical glass front edge */}
-                <path
-                  d={roundedQuadPath(slab.frontEdge, 1.8)}
-                  fill={edgeFill}
-                  stroke={
-                    isSel
-                      ? 'rgba(236, 255, 242, 0.95)'
-                      : isLight
-                        ? 'rgba(148, 163, 184, 0.45)'
-                        : 'rgba(255, 255, 255, 0.78)'
-                  }
-                  strokeWidth="0.4"
-                />
+              // Non-selected folders compress cleanly outward to left/right flanks while one unfolds
+              if (expIdx >= 0 && !isExp) {
+                const t = stage(p, 0, 0.72);
+                const leftCount = Math.max(1, expIdx);
+                const rightIdx = i - expIdx - 1;
+                const wingLeft = 36 + (i / leftCount) * Math.min(185, expIdx * 19);
+                const wingRight = VB_W - 246 + Math.min(190, rightIdx * 19);
+                x = mix(x, i < expIdx ? wingLeft : wingRight, t);
+                y += 17 * t;
+                folderOpacity = 1 - 0.76 * t;
+              }
 
-                {/* Outer edge catch-light */}
-                <line
-                  x1={slab.frontEdge[0].x}
-                  y1={slab.frontEdge[0].y}
-                  x2={slab.frontEdge[3].x}
-                  y2={slab.frontEdge[3].y}
-                  stroke={
-                    isSel
-                      ? 'rgba(242, 255, 246, 0.98)'
-                      : isLight
-                        ? 'rgba(255, 255, 255, 0.96)'
-                        : 'rgba(255, 255, 255, 0.88)'
-                  }
-                  strokeWidth={isSel ? 1.15 : 0.75 + slab.hoverAmount * 0.35}
-                />
+              // Unfolding folder continues smoothly along its OWN origin arc into the center reading pose
+              if (isExp && u > 0) {
+                // Short smooth arc lift during transit
+                const arcLift = Math.sin(u * Math.PI) * -22;
+                x = mix(x, SPINE_X, u);
+                y = mix(y, READ_Y, u) + arcLift;
+                w = mix(w, RIGHT_PAGE_W, u);
+                h = mix(h, READ_H, u);
+                d *= 1 - u;
+              }
 
-                {/* Subtle emerald index dot on real unselected slabs */}
-                {!stage1Neutral && slab.project && !isSel && (
-                  <circle
-                    cx={lerpPt(slab.frontEdge[3], slab.innerFace[2], 0.5).x}
-                    cy={lerpPt(slab.frontEdge[3], slab.innerFace[2], 0.5).y - 6}
-                    r={1.15 + slab.hoverAmount * 0.7}
-                    fill={isLight ? 'rgba(5, 150, 105, 0.65)' : 'rgba(130, 240, 168, 0.65)'}
+              const pt = (s: number, t: number): Pt2 => ({
+                x: x + s * w,
+                y: y + t * h - s * d,
+              });
+
+              const isProjCurrent = proj.id === currentProjectId;
+
+              // Swinging cover vertices hinged on vertical spine `x`
+              const cA: Pt2 = { x, y: y + 0.37 * h * (1 - f) };
+              const cB: Pt2 = {
+                x: x + w * (1 - f) - LEFT_COVER_W * f,
+                y: y - d + 0.27 * h * (1 - f),
+              };
+              const cC: Pt2 = { x: cB.x, y: y + h - d };
+              const cD: Pt2 = { x, y: y + h };
+
+              const isActiveVisual = a > 0.38 || isExp;
+
+              return (
+                <g
+                  key={proj.id}
+                  data-project-id={proj.id}
+                  data-folder-index={i}
+                  data-preview={i === previewIdx ? 'true' : 'false'}
+                  style={{ opacity: folderOpacity }}
+                >
+                  {/* Contact shadow grounded on rail */}
+                  <ellipse
+                    cx={x + 48}
+                    cy={y + h + 6}
+                    rx={isExp ? mix(102, 220, u) : 96}
+                    ry={13}
+                    fill="url(#ga-dr-shadow)"
+                    opacity={isExp ? 0.55 : 0.85}
                   />
-                )}
-              </g>
-            );
-          })}
+
+                  {/* Localized emerald floor contact bounce only under active/lifted folder */}
+                  {a > 0.02 && (
+                    <ellipse
+                      cx={x + 44}
+                      cy={y + h + 13}
+                      rx={116}
+                      ry={22}
+                      fill="url(#ga-dr-green-bounce)"
+                      opacity={a * 0.92}
+                    />
+                  )}
+
+                  {/* Backplate with top-left tab notch */}
+                  <polygon
+                    points={polyPoints(
+                      [
+                        [0, 0],
+                        [0.13, 0],
+                        [0.16, -0.06],
+                        [0.46, -0.06],
+                        [0.5, 0],
+                        [1, 0],
+                        [1, 1],
+                        [0, 1],
+                      ],
+                      pt
+                    )}
+                    fill="url(#ga-dr-back)"
+                    stroke={isLight ? 'rgba(255,255,255,0.92)' : 'rgba(218,229,243,0.62)'}
+                    strokeWidth={1.1}
+                  />
+
+                  {/* Active emerald glass backplate crossfade */}
+                  {a > 0.01 && (
+                    <polygon
+                      points={polyPoints(
+                        [
+                          [0, 0],
+                          [0.13, 0],
+                          [0.16, -0.06],
+                          [0.46, -0.06],
+                          [0.5, 0],
+                          [1, 0],
+                          [1, 1],
+                          [0, 1],
+                        ],
+                        pt
+                      )}
+                      fill="url(#ga-dr-active)"
+                      stroke="#b5ffce"
+                      strokeWidth={1.35}
+                      opacity={clamp(a)}
+                    />
+                  )}
+
+                  {/* Internal translucent paper sheets (fade out cleanly as it becomes flat reading page) */}
+                  {u < 0.99 && (
+                    <g opacity={1 - u}>
+                      {[0, 1].map((j) => {
+                        const k = 0.07 + j * 0.05;
+                        const liftPaper = a * (j === 1 ? -0.028 : -0.012);
+                        return (
+                          <polygon
+                            key={j}
+                            points={polyPoints(
+                              [
+                                [k, k + liftPaper],
+                                [0.94 - j * 0.04, k + liftPaper],
+                                [0.94 - j * 0.04, 0.78],
+                                [k, 0.78],
+                              ],
+                              pt
+                            )}
+                            fill={
+                              isLight
+                                ? 'rgba(255,255,255,0.72)'
+                                : 'rgba(225,238,246,0.26)'
+                            }
+                            stroke={
+                              isLight
+                                ? 'rgba(255,255,255,0.95)'
+                                : 'rgba(243,249,255,0.58)'
+                            }
+                            strokeWidth="0.7"
+                          />
+                        );
+                      })}
+                      {[0, 1, 2, 3, 4].map((j) => {
+                        const k = 0.2 + j * 0.039;
+                        return (
+                          <polygon
+                            key={j}
+                            points={polyPoints(
+                              [
+                                [0.2, k],
+                                [j === 4 ? 0.54 : 0.76, k],
+                                [j === 4 ? 0.54 : 0.76, k + 0.009],
+                                [0.2, k + 0.009],
+                              ],
+                              pt
+                            )}
+                            fill={
+                              isLight
+                                ? 'rgba(30,41,59,0.20)'
+                                : 'rgba(255,255,255,0.44)'
+                            }
+                          />
+                        );
+                      })}
+                    </g>
+                  )}
+
+                  {/* Right clean white paper page unveiled behind the swinging emerald cover */}
+                  {f > 0.02 && (
+                    <rect
+                      x={x + SPINE_GAP}
+                      y={y}
+                      width={Math.max(0, w - SPINE_GAP)}
+                      height={h}
+                      rx={3}
+                      fill="#f6f8f7"
+                      stroke="rgba(226,255,238,0.65)"
+                      strokeWidth="1"
+                      opacity={clamp(f * 1.4)}
+                    />
+                  )}
+
+                  {/* Scalloped front pocket flap -> swings leftward around vertical spine axis (`f: 0 -> 1`) */}
+                  {f < 0.01 ? (
+                    <polygon
+                      points={polyPoints(
+                        [
+                          [0, 0.37],
+                          [0.41, 0.37],
+                          [0.54, 0.27],
+                          [1, 0.27],
+                          [1, 1],
+                          [0, 1],
+                        ],
+                        pt
+                      )}
+                      fill={isActiveVisual ? 'url(#ga-dr-flap-act)' : 'url(#ga-dr-flap-rest)'}
+                      stroke={
+                        isActiveVisual
+                          ? 'rgba(218,255,232,0.88)'
+                          : isLight
+                            ? 'rgba(255,255,255,0.92)'
+                            : 'rgba(225,248,255,0.52)'
+                      }
+                      strokeWidth="1"
+                    />
+                  ) : (
+                    <polygon
+                      points={`${cA.x.toFixed(2)},${cA.y.toFixed(2)} ${cB.x.toFixed(2)},${cB.y.toFixed(2)} ${cC.x.toFixed(2)},${cC.y.toFixed(2)} ${cD.x.toFixed(2)},${cD.y.toFixed(2)}`}
+                      fill="url(#ga-dr-cover-swing)"
+                      stroke="#a2ffcc"
+                      strokeWidth="1.2"
+                    />
+                  )}
+
+                  {/* Physical vertical glass spine (`~7px`) anchoring the hinge */}
+                  <rect
+                    x={x - 3.5}
+                    y={y}
+                    width={7}
+                    height={h}
+                    rx={3}
+                    fill={isActiveVisual ? '#c6ffdb' : isLight ? '#ffffff' : '#d2dbe3'}
+                  />
+                  <rect
+                    x={x - 1.75}
+                    y={y + 3}
+                    width={3.5}
+                    height={Math.max(4, h - 5)}
+                    rx={1}
+                    fill={isActiveVisual ? '#39b477' : isLight ? '#94a3b8' : '#81909e'}
+                  />
+
+                  {/* Low-key spine dot for currently open project in editor */}
+                  {isProjCurrent && u < 0.8 && (
+                    <circle
+                      cx={x}
+                      cy={y + 14}
+                      r={2.2}
+                      fill={isActiveVisual ? '#042217' : '#68e78e'}
+                    />
+                  )}
+
+                  {/* Amber warning dot if local folder is missing */}
+                  {!proj.exists && u < 0.8 && (
+                    <circle cx={x} cy={y + 24} r={2.6} fill="#f59e0b" />
+                  )}
+
+                  {/* Rotated vertical spine label (`01 / 项目名`) */}
+                  {u < 0.82 && (
+                    <g
+                      opacity={1 - u}
+                      transform={`translate(${x + 14}, ${y + h - 13}) rotate(-90)`}
+                    >
+                      <text
+                        x={0}
+                        y={8}
+                        fill={
+                          isLight && !isActiveVisual
+                            ? 'rgba(15,23,42,0.78)'
+                            : 'rgba(241,246,255,0.88)'
+                        }
+                        fontSize="12"
+                        fontFamily="Inter, Microsoft YaHei, sans-serif"
+                        fontWeight={isActiveVisual ? 600 : 400}
+                      >
+                        {`${numLabel(i)}  /  ${shortSpineName(proj.name)}`}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+          </g>
+
+          {/* Bottom monospace index tick marks strictly aligned to real projects */}
+          <g clipPath="url(#ga-dr-rail-clip)">
+            {projects.map((proj, i) => {
+              const tx = railStart + i * PITCH_X - scrollX;
+              if (tx < -40 || tx > VB_W + 40) return null;
+              const isSelTick = i === (expIdx >= 0 ? expIdx : previewIdx);
+              return (
+                <g key={`tick-${proj.id}`}>
+                  <line
+                    x1={tx}
+                    y1={RAIL_Y + 26}
+                    x2={tx}
+                    y2={RAIL_Y + (isSelTick ? 42 : 33)}
+                    stroke={
+                      isSelTick
+                        ? isLight
+                          ? '#059669'
+                          : '#92fdb9'
+                        : isLight
+                          ? 'rgba(15,23,42,0.28)'
+                          : '#657179'
+                    }
+                    strokeWidth={isSelTick ? 1.8 : 1.1}
+                  />
+                  <text
+                    x={tx}
+                    y={RAIL_Y + 59}
+                    textAnchor="middle"
+                    fontSize="12"
+                    fontFamily="JetBrains Mono, Consolas, monospace"
+                    fontWeight={isSelTick ? 600 : 400}
+                    fill={
+                      isSelTick
+                        ? isLight
+                          ? '#047857'
+                          : '#9cf9c1'
+                        : isLight
+                          ? 'rgba(15,23,42,0.48)'
+                          : '#78868d'
+                    }
+                  >
+                    {numLabel(i)}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
         </svg>
 
-        {/* Wheel-Scroll Tracking Frosted Glass HUD Bubble (auto-fades ~1.2s after scroll stops) */}
-        {!stage1Neutral && !isExpanded && scrollBubbleVisible && activeProject && activeStatus && (
-          <div
-            style={scrollBubbleStyle}
-            className="ga-scroll-bubble pointer-events-none absolute z-40 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-medium whitespace-nowrap transition-opacity duration-300"
+        {/* Distinct tail "+ 导入" button (clearly differentiated from real folders!) */}
+        {showTailImport && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onImportFolder();
+            }}
+            style={{
+              left: `${(importTailX / VB_W) * 100}%`,
+              top: `${((BASE_Y + 46) / VB_H) * 100}%`,
+            }}
+            className="ga-drawer-import-btn absolute z-10 flex h-[96px] w-[54px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[12px] text-[10px] font-medium"
           >
+            <FolderPlus className="h-4 w-4" />
+            <span>导入</span>
+          </button>
+        )}
+
+        {/* Single lightweight floating tag pill (pointer-events: none, ~90ms dwell fade-in) */}
+        {!expandedProjectId && p < 0.08 && activeProject && activeStatus && pillVisible && (
+          <div
+            style={{
+              left: `${(pillX / VB_W) * 100}%`,
+              top: `${(pillY / VB_H) * 100}%`,
+              transform: 'translate(-50%, 0)',
+            }}
+            className="ga-drawer-pill pointer-events-none absolute z-30 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap"
+          >
+            <span className="font-mono text-[10.5px] opacity-75">
+              {numLabel(previewIdx)}
+            </span>
+            <span className="max-w-[180px] truncate">{activeProject.name}</span>
+            <span className="opacity-40">·</span>
+            <span className="font-mono text-[10.5px] opacity-85">
+              {activeProject.texFileCount} .tex
+            </span>
             <span
               className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: activeStatus.color }}
-            />
-            <span>{activeProject.name}</span>
-            <span className="font-mono text-[10px] opacity-65">
-              {activeProject.texFileCount} tex
-            </span>
-            <span className="rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[9.5px] opacity-80">
-              {String(clampedIndex + 1).padStart(2, '0')} / {String(totalCount).padStart(2, '0')}
-            </span>
-          </div>
-        )}
-
-        {/* Hover Pill for Unselected Real Project Slabs */}
-        {!stage1Neutral &&
-          !scrollBubbleVisible &&
-          hoveredSlot !== null &&
-          hoveredSlot !== selectedSlot &&
-          slotAssignments[hoveredSlot]?.project && (
-            <div
               style={{
-                left: `${Math.max(
-                  8,
-                  Math.min(92, (orderedSlabs.find((s) => s.slotIndex === hoveredSlot)?.centerX ?? CX) / VB_W * 100)
-                ).toFixed(2)}%`,
-                top: `${Math.max(
-                  0,
-                  ((orderedSlabs.find((s) => s.slotIndex === hoveredSlot)?.frontTopY ?? 40) - 18) / VB_H * 100
-                ).toFixed(2)}%`,
-                transform: 'translate(-50%, -100%)',
+                backgroundColor: activeProject.exists ? activeStatus.color : '#f59e0b',
               }}
-              className="ga-capsule pointer-events-none absolute z-40 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-medium whitespace-nowrap text-[var(--ga-text)]"
-            >
-              <span>{slotAssignments[hoveredSlot].project!.name}</span>
-              <span className="font-mono text-[9.5px] opacity-65">
-                {slotAssignments[hoveredSlot].project!.texFileCount} tex
-              </span>
-            </div>
-          )}
-
-        {/* Dynamic Floating Callout Card (fades out cleanly as folio unfolds) */}
-        {!stage1Neutral && activeProject && activeStatus && selectedSlab && expandProgress < 0.45 && (
-          <div
-            style={calloutStyle}
-            onClick={() => onExpandProject?.(activeProject.id)}
-            className="ga-folder-callout absolute z-30 cursor-pointer rounded-[18px] px-4 py-3.5 transition-[left,top] duration-200 ease-out"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="truncate text-[13.5px] font-medium leading-tight tracking-tight">
-                  {activeProject.name}
-                </div>
-                <div
-                  className="mt-1 truncate text-[10px] font-normal"
-                  style={{ color: 'var(--ga-callout-muted)' }}
-                >
-                  {formatRelativeTime(activeProject.lastOpenedAt)}
-                  {isCurrent ? ' · 当前打开' : ''}
-                </div>
-              </div>
-              <button
-                type="button"
-                title={isCurrent ? '返回当前编辑' : '打开项目'}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenProject(activeProject.id);
-                }}
-                className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#062417] transition-transform hover:scale-110 active:scale-95"
-              >
-                <ArrowUpRight className="h-3.5 w-3.5 stroke-[1.7]" />
-              </button>
-            </div>
-
-            <div className="mt-4 flex items-end justify-between gap-2">
-              <div className="flex items-baseline gap-1">
-                <span className="font-sans text-[30px] font-light leading-none tracking-tight">
-                  {activeProject.texFileCount}
-                </span>
-                <span
-                  className="text-[10.5px] font-normal"
-                  style={{ color: 'var(--ga-callout-muted)' }}
-                >
-                  .tex
-                </span>
-              </div>
-
-              <span
-                title={activeProject.exists ? activeStatus.label : '本地路径缺失'}
-                className="flex h-5 w-5 items-center justify-center rounded-full"
-                style={{
-                  background: `radial-gradient(circle, ${
-                    !activeProject.exists ? '#fbbf24' : activeStatus.color
-                  } 0%, ${
-                    !activeProject.exists ? 'rgba(251,191,36,0.4)' : `${activeStatus.color}66`
-                  } 64%, transparent 100%)`,
-                  boxShadow: `0 0 12px 1px ${
-                    !activeProject.exists ? 'rgba(251,191,36,0.45)' : `${activeStatus.color}70`
-                  }`,
-                }}
-              >
-                <span
-                  className="h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: 'var(--ga-orb-core)' }}
-                />
-              </span>
-            </div>
+            />
           </div>
         )}
 
-        {/* Unfolded Flat Dual-Page Liquid Glass Folio (`平向展开`) in the ~54% center stage */}
-        {!stage1Neutral && activeProject && activeStatus && expandProgress > 0.04 && (
+        {/* Pixel-aligned Real Interactive DOM Hand-Off (opacity fades in strictly at f >= 0.72, ZERO scaleX!) */}
+        {expIdx >= 0 && activeProject && activeStatus && domHandOffOpacity > 0.01 && (
           <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '54%',
-              minWidth: '520px',
-              maxWidth: '720px',
-              height: '306px',
-              left: '50%',
-              top: '50%',
-              transform: `translate(-50%, -50%) scaleX(${(0.35 + expandProgress * 0.65).toFixed(4)}) scaleY(${(0.88 + expandProgress * 0.12).toFixed(4)})`,
-              opacity: Math.min(1, expandProgress * 1.35),
-            }}
-            className="ga-folio-shell absolute z-40 grid grid-cols-[36%_6px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden rounded-[20px]"
+            style={{ opacity: domHandOffOpacity }}
+            className="ga-folio-interactive pointer-events-none absolute inset-0 z-40"
           >
-            {/* Left Cover Leaf (~36%): Translucent Emerald Liquid Glass */}
-            <div className="ga-folio-cover flex h-full min-h-0 min-w-0 flex-col justify-between overflow-hidden p-3.5">
-              <div className="flex min-h-0 flex-1 flex-col min-w-0">
-                <div className="flex items-start justify-between gap-1.5">
+            {/* Left Cover Leaf (exact match to SVG swung cover quad) */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                left: `${((SPINE_X - LEFT_COVER_W) / VB_W) * 100}%`,
+                top: `${(READ_Y / VB_H) * 100}%`,
+                width: `${(LEFT_COVER_W / VB_W) * 100}%`,
+                height: `${(READ_H / VB_H) * 100}%`,
+              }}
+              className="ga-folio-cover-leaf pointer-events-auto absolute flex min-h-0 flex-col justify-between overflow-hidden rounded-l-[6px] p-4"
+            >
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="truncate text-[15px] font-semibold leading-snug tracking-tight">
+                    <div className="font-mono text-[10px] tracking-[0.14em] opacity-75">
+                      {`PROJECT  /  ${numLabel(expIdx)}`}
+                    </div>
+                    <div className="mt-1 truncate text-[16px] font-semibold leading-tight tracking-tight">
                       {activeProject.name}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[10px] opacity-80">
+                    <div className="mt-1 flex items-center gap-1.5 text-[10px] opacity-85">
                       <span
                         className="inline-block h-1.5 w-1.5 rounded-full"
-                        style={{ backgroundColor: activeStatus.color }}
+                        style={{
+                          backgroundColor: activeProject.exists ? activeStatus.color : '#f59e0b',
+                        }}
                       />
                       <span>{activeProject.exists ? activeStatus.label : '路径缺失'}</span>
                       <span>·</span>
                       <span>{formatRelativeTime(activeProject.lastOpenedAt)}</span>
                     </div>
                   </div>
+
                   <button
                     type="button"
-                    title="收起展开预览 (Esc)"
-                    onClick={() => onExpandProject?.(null)}
+                    title="收起文件夹 (Esc)"
+                    onClick={() => onExpandProject(null)}
                     className="ga-folio-chip flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full"
                   >
                     <Minimize2 className="h-3 w-3" />
                   </button>
                 </div>
 
-                {/* Tags */}
+                {!activeProject.exists && (
+                  <div className="mt-2 inline-flex items-center gap-1 rounded-[8px] bg-amber-500/20 px-2 py-1 text-[10px] text-amber-200">
+                    <AlertTriangle className="h-3 w-3 shrink-0" />
+                    本地目录缺失，请重新定位
+                  </div>
+                )}
+
                 {activeProject.tags.length > 0 && (
                   <div className="mt-2.5 flex flex-wrap gap-1">
                     {activeProject.tags.slice(0, 3).map((tag) => (
                       <span
                         key={tag}
-                        className="rounded-full bg-white/16 px-2 py-0.5 text-[9.5px] font-medium"
+                        className="rounded-full bg-white/14 px-2 py-0.5 text-[9.5px] font-medium"
                       >
                         {tag}
                       </span>
@@ -1115,16 +1200,20 @@ export function GlassFolderCarousel({
                 )}
 
                 {/* Clickable .tex File Switcher */}
-                <div className="mt-2.5 flex min-h-0 flex-1 flex-col">
+                <div className="mt-3 flex min-h-0 flex-1 flex-col">
                   <div className="mb-1 flex shrink-0 items-center justify-between text-[9.5px] font-medium uppercase tracking-wider opacity-75">
-                    <span>文档切换</span>
+                    <span>文档列表</span>
                     <span className="font-mono">{previewFilesList.length}</span>
                   </div>
-                  <div className="ga-scroll min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5">
+                  <div
+                    onWheel={(e) => e.stopPropagation()}
+                    className="ga-scroll min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5"
+                  >
                     {previewFilesList.map((filePath) => {
                       const activeFile =
-                        (preview?.filePath || activeProject.mainFile).replace(/\\/g, '/').toLowerCase() ===
-                        filePath.replace(/\\/g, '/').toLowerCase();
+                        (preview?.filePath || activeProject.mainFile)
+                          .replace(/\\/g, '/')
+                          .toLowerCase() === filePath.replace(/\\/g, '/').toLowerCase();
                       return (
                         <button
                           key={filePath}
@@ -1146,7 +1235,6 @@ export function GlassFolderCarousel({
                 </div>
               </div>
 
-              {/* Bottom Controls: PDF/LaTeX Toggle + Primary Open CTA */}
               <div className="mt-2 shrink-0 space-y-2">
                 {preview?.pdfData ? (
                   <div className="grid grid-cols-2 gap-1 rounded-full bg-black/22 p-0.5">
@@ -1154,7 +1242,9 @@ export function GlassFolderCarousel({
                       type="button"
                       onClick={() => onPreviewViewModeChange?.('pdf')}
                       className={`inline-flex h-6 cursor-pointer items-center justify-center gap-1 rounded-full text-[10px] font-medium ${
-                        previewViewMode === 'pdf' ? 'ga-folio-chip-active' : 'opacity-80 hover:opacity-100'
+                        previewViewMode === 'pdf'
+                          ? 'ga-folio-chip-active'
+                          : 'opacity-80 hover:opacity-100'
                       }`}
                     >
                       <FileText className="h-2.5 w-2.5" />
@@ -1164,7 +1254,9 @@ export function GlassFolderCarousel({
                       type="button"
                       onClick={() => onPreviewViewModeChange?.('latex')}
                       className={`inline-flex h-6 cursor-pointer items-center justify-center gap-1 rounded-full text-[10px] font-medium ${
-                        previewViewMode === 'latex' ? 'ga-folio-chip-active' : 'opacity-80 hover:opacity-100'
+                        previewViewMode === 'latex'
+                          ? 'ga-folio-chip-active'
+                          : 'opacity-80 hover:opacity-100'
                       }`}
                     >
                       <Sparkles className="h-2.5 w-2.5" />
@@ -1172,7 +1264,7 @@ export function GlassFolderCarousel({
                     </button>
                   </div>
                 ) : (
-                  <div className="inline-flex items-center gap-1 rounded-full bg-black/20 px-2.5 py-0.5 text-[9.5px] opacity-90">
+                  <div className="inline-flex items-center gap-1 rounded-full bg-black/22 px-2.5 py-0.5 text-[9.5px] opacity-90">
                     <Sparkles className="h-2.5 w-2.5 text-[#86f2a6]" />
                     离线解析预览（免编译）
                   </div>
@@ -1189,7 +1281,7 @@ export function GlassFolderCarousel({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onExpandProject?.(null)}
+                    onClick={() => onExpandProject(null)}
                     className="ga-folio-chip h-7 shrink-0 cursor-pointer rounded-full px-2.5 text-[10.5px] font-medium"
                   >
                     收起
@@ -1198,14 +1290,18 @@ export function GlassFolderCarousel({
               </div>
             </div>
 
-            {/* Subtle Central Glass Spine Crease */}
-            <div aria-hidden="true" className="ga-folio-spine h-full w-full" />
-
-            {/* Right Document Leaf (~64%): Dual-Mode PDF / Instant Offline LaTeX + KaTeX */}
+            {/* Right Paper Leaf (exact match to SVG paper rect behind swinging cover) */}
             <div
-              className="h-full min-h-0 min-w-0 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
               onDoubleClick={() => onOpenProject(activeProject.id, preview?.filePath)}
               title="双击在主编辑器中打开此文件"
+              style={{
+                left: `${((SPINE_X + SPINE_GAP) / VB_W) * 100}%`,
+                top: `${(READ_Y / VB_H) * 100}%`,
+                width: `${((RIGHT_PAGE_W - SPINE_GAP) / VB_W) * 100}%`,
+                height: `${(READ_H / VB_H) * 100}%`,
+              }}
+              className="pointer-events-auto absolute overflow-hidden rounded-r-[4px]"
             >
               <LatexPaperPreview
                 preview={preview}

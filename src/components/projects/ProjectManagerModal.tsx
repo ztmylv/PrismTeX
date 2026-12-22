@@ -151,7 +151,17 @@ export function ProjectManagerModal({
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>('recent');
   const [viewMode, setViewMode] = useState<ViewMode>('carousel');
-  const [activeIndex, setActiveIndex] = useState(0);
+
+  // Single unified preview state keyed by project.id (eliminates fixed-slot & dual-candidate bugs!)
+  const [previewId, setPreviewId] = useState<string | null>(currentProjectId);
+  const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
+  const [lockedDossierId, setLockedDossierId] = useState<string | null>(null);
+  const [previewScreenOffset, setPreviewScreenOffset] = useState(0);
+
+  const [activePreview, setActivePreview] = useState<ProjectPreviewData | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewViewMode, setPreviewViewMode] = useState<'pdf' | 'latex'>('latex');
+
   const [tagsOpen, setTagsOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -161,23 +171,13 @@ export function ProjectManagerModal({
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [deckEditing, setDeckEditing] = useState(false);
-  const [pointer, setPointer] = useState({ x: 0, y: 0 });
-  const [selectedScreenX, setSelectedScreenX] = useState(-0.4);
-  const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
-  const [activePreview, setActivePreview] = useState<ProjectPreviewData | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewViewMode, setPreviewViewMode] = useState<'pdf' | 'latex'>('latex');
-  const previewCacheRef = useRef<Map<string, ProjectPreviewData>>(new Map());
-  const previewReqIdRef = useRef(0);
-  const stage1Neutral =
-    typeof window !== 'undefined' &&
-    Boolean((window as unknown as { __PRISMTEX_GA_STAGE1__?: boolean }).__PRISMTEX_GA_STAGE1__);
 
   const tagsDropdownRef = useRef<HTMLDivElement | null>(null);
   const sortDropdownRef = useRef<HTMLDivElement | null>(null);
+  const previewCacheRef = useRef<Map<string, ProjectPreviewData>>(new Map());
+  const previewReqIdRef = useRef(0);
   const todayLabel = useMemo(() => formatTodayLabel(), []);
 
-  // Collect all tags and their project counts
   const tagStats = useMemo(() => {
     const map = new Map<string, number>();
     for (const p of projects) {
@@ -188,7 +188,6 @@ export function ProjectManagerModal({
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [projects]);
 
-  // Filter & sort projects
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = projects.filter((p) => {
@@ -214,52 +213,51 @@ export function ProjectManagerModal({
     return list;
   }, [projects, pinnedOnly, selectedTags, searchQuery, sortBy]);
 
-  // Sync activeIndex cleanly when modal opens or list shrinks
+  // Re-resolve previewId cleanly on open, sort, filter, or delete
   useEffect(() => {
     if (!open) return;
-    if (currentProjectId) {
-      const idx = filteredProjects.findIndex((p) => p.id === currentProjectId);
-      if (idx >= 0) {
-        setActiveIndex(idx);
-        return;
+    setPreviewId((prev) => {
+      if (prev && filteredProjects.some((p) => p.id === prev)) return prev;
+      if (currentProjectId && filteredProjects.some((p) => p.id === currentProjectId)) {
+        return currentProjectId;
       }
+      return filteredProjects[0]?.id ?? null;
+    });
+  }, [open, filteredProjects, currentProjectId]);
+
+  // Initialize previewId to currentProjectId when opening modal
+  useEffect(() => {
+    if (open && currentProjectId && filteredProjects.some((p) => p.id === currentProjectId)) {
+      setPreviewId(currentProjectId);
     }
-    setActiveIndex((prev) =>
-      filteredProjects.length === 0 ? 0 : Math.min(prev, filteredProjects.length - 1)
-    );
-  }, [open, currentProjectId]);
+  }, [open]);
 
-  useEffect(() => {
-    setActiveIndex((prev) =>
-      filteredProjects.length === 0 ? 0 : Math.min(prev, filteredProjects.length - 1)
-    );
-  }, [filteredProjects.length]);
-
-  // Click-outside dismissal for capsule dropdowns
-  useEffect(() => {
-    if (!open || (!tagsOpen && !sortOpen)) return;
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (tagsOpen && tagsDropdownRef.current && !tagsDropdownRef.current.contains(target)) {
-        setTagsOpen(false);
+  // Freeze dossier displayed project while editing so pointer sweeps never wipe unsaved drafts
+  const handleDeckEditingChange = useCallback(
+    (editing: boolean) => {
+      setDeckEditing(editing);
+      if (editing) {
+        setLockedDossierId((prev) => prev ?? previewId);
+      } else {
+        setLockedDossierId(null);
       }
-      if (sortOpen && sortDropdownRef.current && !sortDropdownRef.current.contains(target)) {
-        setSortOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
-  }, [open, tagsOpen, sortOpen]);
+    },
+    [previewId]
+  );
 
-  // Clear unfolded folio & preview cache when modal closes
+  // Clear preview cache & invalidate in-flight preview requests when modal closes
   useEffect(() => {
     if (!open) {
+      previewReqIdRef.current++;
       setExpandedProjectId(null);
       setActivePreview(null);
+      setPreviewLoading(false);
+      setLockedDossierId(null);
       previewCacheRef.current.clear();
     }
   }, [open]);
 
+  // Race-safe preview fetcher (monotonic request token invalidates stale responses)
   const loadPreviewForProject = useCallback(async (projectId: string, preferredFile?: string) => {
     const cacheKey = `${projectId}::${preferredFile ?? ''}`;
     const cached = previewCacheRef.current.get(cacheKey);
@@ -295,12 +293,16 @@ export function ProjectManagerModal({
 
   const handleExpandProject = useCallback(
     (projectId: string | null) => {
-      setExpandedProjectId(projectId);
-      if (projectId) {
-        void loadPreviewForProject(projectId);
-      } else {
+      if (!projectId) {
+        previewReqIdRef.current++;
+        setExpandedProjectId(null);
         setActivePreview(null);
+        setPreviewLoading(false);
+        return;
       }
+      setPreviewId(projectId);
+      setExpandedProjectId(projectId);
+      void loadPreviewForProject(projectId);
     },
     [loadPreviewForProject]
   );
@@ -313,7 +315,27 @@ export function ProjectManagerModal({
     [expandedProjectId, loadPreviewForProject]
   );
 
-  // Keyboard shortcuts: Escape, ArrowLeft/Right, Enter
+  // Click-outside dismissal for capsule dropdowns
+  useEffect(() => {
+    if (!open || (!tagsOpen && !sortOpen)) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (tagsOpen && tagsDropdownRef.current && !tagsDropdownRef.current.contains(target)) {
+        setTagsOpen(false);
+      }
+      if (sortOpen && sortDropdownRef.current && !sortDropdownRef.current.contains(target)) {
+        setSortOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onDown);
+    return () => window.removeEventListener('mousedown', onDown);
+  }, [open, tagsOpen, sortOpen]);
+
+  // Strict keyboard priority:
+  // - Input/textarea/editable retain native keys.
+  // - Escape closes createOpen -> tagsOpen -> sortOpen -> expandedProjectId -> modal.
+  // - When expanded, ArrowLeft/Right/Enter DO NOT change project!
+  // - When browsing drawer, ArrowLeft/Right move previewId, Enter expands previewId.
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -341,12 +363,12 @@ export function ProjectManagerModal({
           setSortOpen(false);
           return;
         }
-        if (expandedProjectId) {
-          e.preventDefault();
-          setExpandedProjectId(null);
+        if (deckEditing || inEditable) {
           return;
         }
-        if (deckEditing || inEditable) {
+        if (expandedProjectId) {
+          e.preventDefault();
+          handleExpandProject(null);
           return;
         }
         e.preventDefault();
@@ -354,19 +376,23 @@ export function ProjectManagerModal({
         return;
       }
 
-      if (createOpen || inEditable || deckEditing) return;
+      if (createOpen || inEditable || deckEditing || expandedProjectId) return;
 
       if (viewMode === 'carousel' && filteredProjects.length > 0) {
+        const curIdx = filteredProjects.findIndex((p) => p.id === previewId);
+        const safeIdx = curIdx >= 0 ? curIdx : 0;
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
-          setActiveIndex((prev) => Math.max(0, prev - 1));
+          const next = filteredProjects[Math.max(0, safeIdx - 1)];
+          if (next) setPreviewId(next.id);
         } else if (e.key === 'ArrowRight') {
           e.preventDefault();
-          setActiveIndex((prev) => Math.min(filteredProjects.length - 1, prev + 1));
+          const next = filteredProjects[Math.min(filteredProjects.length - 1, safeIdx + 1)];
+          if (next) setPreviewId(next.id);
         } else if (e.key === 'Enter' && el?.tagName !== 'BUTTON') {
           e.preventDefault();
-          const active = filteredProjects[activeIndex];
-          if (active) void onOpenProject(active.id);
+          const active = filteredProjects[safeIdx];
+          if (active) handleExpandProject(active.id);
         }
       }
     };
@@ -381,9 +407,9 @@ export function ProjectManagerModal({
     deckEditing,
     viewMode,
     filteredProjects,
-    activeIndex,
+    previewId,
     onClose,
-    onOpenProject,
+    handleExpandProject,
   ]);
 
   const handleResetFilters = useCallback(() => {
@@ -397,10 +423,9 @@ export function ProjectManagerModal({
   const handleImport = useCallback(async () => {
     const imported = await onImportFolder();
     if (imported) {
-      const idx = filteredProjects.findIndex((p) => p.id === imported.id);
-      if (idx >= 0) setActiveIndex(idx);
+      setPreviewId(imported.id);
     }
-  }, [onImportFolder, filteredProjects]);
+  }, [onImportFolder]);
 
   const handleSelectTemplate = (id: TemplateId) => {
     setSelectedTemplate(id);
@@ -432,18 +457,14 @@ export function ProjectManagerModal({
     }
   };
 
-  const handlePointerMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    const w = window.innerWidth || 1;
-    const h = window.innerHeight || 1;
-    setPointer({
-      x: (e.clientX / w - 0.5) * 2,
-      y: (e.clientY / h - 0.5) * -2,
-    });
-  }, []);
+  const previewProject =
+    filteredProjects.find((p) => p.id === previewId) ?? filteredProjects[0] ?? null;
+  const dossierTargetId = lockedDossierId ?? expandedProjectId ?? previewProject?.id ?? null;
+  const dossierProject =
+    projects.find((p) => p.id === dossierTargetId) ?? previewProject ?? null;
 
-  const focusedProject = filteredProjects[activeIndex] ?? null;
   const activeBarProject =
-    projects.find((p) => p.id === currentProjectId) ?? focusedProject ?? projects[0] ?? null;
+    projects.find((p) => p.id === currentProjectId) ?? previewProject ?? projects[0] ?? null;
   const activeBarStatus = activeBarProject
     ? GRID_STATUS_META[activeBarProject.lastCompileStatus]
     : null;
@@ -458,25 +479,21 @@ export function ProjectManagerModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          onMouseMove={handlePointerMove}
+          transition={{ duration: 0.18 }}
           className="ga-root fixed inset-0 z-[80] flex flex-col overflow-hidden select-none"
         >
-          {/* Neutral black (#030406) WebGL backdrop with localized contact bounce */}
+          {/* Quiet Rhine-Lab studio backdrop */}
           <GlassArchiveWebGL
             theme={theme}
             active={open}
-            focusOffset={selectedScreenX}
-            pointerX={pointer.x}
-            pointerY={pointer.y}
-            neutral={stage1Neutral}
+            focusOffset={previewScreenOffset}
+            expanded={Boolean(expandedProjectId)}
           />
 
-          {/* Two-Tier ClauseOS Floating Capsule Header */}
-          <header className="relative z-40 flex flex-col gap-2 px-5 pt-3.5 pb-1.5">
-            {/* Row 1: Primary Luxury Top Bar */}
+          {/* Two-Tier Floating Capsule Header */}
+          <header className="relative z-40 flex flex-col gap-2 px-5 pt-3.5 pb-1">
+            {/* Row 1 */}
             <div className="flex flex-wrap items-center justify-between gap-2.5">
-              {/* Left: Circular archive emblem + sleek search pill */}
               <div className="flex items-center gap-2">
                 <div
                   title="PrismTeX 玻璃档案"
@@ -498,7 +515,7 @@ export function ProjectManagerModal({
                   </svg>
                 </div>
 
-                <div className="ga-capsule flex h-9 w-[210px] items-center gap-2 rounded-full px-3 sm:w-[238px]">
+                <div className="ga-capsule flex h-9 w-[200px] items-center gap-2 rounded-full px-3 sm:w-[238px]">
                   <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ga-text-muted)]" />
                   <input
                     type="text"
@@ -519,7 +536,7 @@ export function ProjectManagerModal({
                 </div>
               </div>
 
-              {/* Center: Dark Date Pill + Luminous Horizontal Harmony-Green Capsule */}
+              {/* Center Date + Current Active Editor Project Pill */}
               <div className="hidden min-w-0 flex-1 items-center justify-center gap-2 md:flex">
                 <div className="ga-capsule inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-medium text-[var(--ga-text-sub)]">
                   <Calendar className="h-3.5 w-3.5 opacity-80" />
@@ -530,7 +547,7 @@ export function ProjectManagerModal({
                   type="button"
                   onClick={onClose}
                   title="返回编辑器 (Esc)"
-                  className="ga-harmony-pill inline-flex h-9 min-w-[260px] max-w-[440px] flex-1 cursor-pointer items-center justify-between gap-3 rounded-full px-4 text-[11.5px]"
+                  className="ga-harmony-pill inline-flex h-9 min-w-[250px] max-w-[440px] flex-1 cursor-pointer items-center justify-between gap-3 rounded-full px-4 text-[11.5px]"
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span
@@ -554,12 +571,14 @@ export function ProjectManagerModal({
                 </button>
               </div>
 
-              {/* Right: Clean circular dark glass icon buttons */}
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setViewMode((m) => (m === 'carousel' ? 'grid' : 'carousel'))}
-                  title={viewMode === 'carousel' ? '切换到网格视图' : '切换到 3D 扇形视图'}
+                  onClick={() => {
+                    if (expandedProjectId) handleExpandProject(null);
+                    setViewMode((m) => (m === 'carousel' ? 'grid' : 'carousel'));
+                  }}
+                  title={viewMode === 'carousel' ? '切换到网格视图' : '切换到侧视抽屉视图'}
                   className={`ga-capsule flex h-9 w-9 cursor-pointer items-center justify-center rounded-full ${
                     viewMode === 'grid' ? 'ga-capsule-active' : 'text-[var(--ga-text-sub)]'
                   }`}
@@ -608,7 +627,6 @@ export function ProjectManagerModal({
                   文件夹 ({projects.length})
                 </button>
 
-                {/* Tags Dropdown */}
                 <div ref={tagsDropdownRef} className="relative">
                   <button
                     type="button"
@@ -683,7 +701,6 @@ export function ProjectManagerModal({
                   </AnimatePresence>
                 </div>
 
-                {/* Pinned only toggle */}
                 <button
                   type="button"
                   onClick={() => setPinnedOnly((v) => !v)}
@@ -695,7 +712,6 @@ export function ProjectManagerModal({
                   仅置顶
                 </button>
 
-                {/* Sort dropdown */}
                 <div ref={sortDropdownRef} className="relative">
                   <button
                     type="button"
@@ -764,7 +780,7 @@ export function ProjectManagerModal({
             </div>
           </header>
 
-          {/* Main Content Area */}
+          {/* Main Stage */}
           <main className="relative z-20 flex min-h-0 flex-1 flex-col justify-between overflow-hidden">
             {filteredProjects.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
@@ -815,10 +831,10 @@ export function ProjectManagerModal({
                 <div className="flex flex-1 items-center justify-center py-1">
                   <GlassFolderCarousel
                     projects={filteredProjects}
-                    activeIndex={activeIndex}
+                    previewId={previewProject?.id ?? null}
                     currentProjectId={currentProjectId}
                     theme={theme}
-                    onChangeIndex={setActiveIndex}
+                    onPreviewChange={setPreviewId}
                     onOpenProject={(id, file) => void onOpenProject(id, file)}
                     onImportFolder={() => void handleImport()}
                     formatRelativeTime={formatRelativeTime}
@@ -829,21 +845,20 @@ export function ProjectManagerModal({
                     previewViewMode={previewViewMode}
                     onPreviewViewModeChange={setPreviewViewMode}
                     onSelectPreviewFile={handleSelectPreviewFile}
-                    stage1Neutral={stage1Neutral}
-                    onSelectedScreenXChange={setSelectedScreenX}
+                    onPreviewScreenOffsetChange={setPreviewScreenOffset}
                   />
                 </div>
 
-                {focusedProject && (
+                {dossierProject && (
                   <GlassDossierDeck
-                    project={focusedProject}
-                    isCurrent={focusedProject.id === currentProjectId}
+                    project={dossierProject}
+                    isCurrent={dossierProject.id === currentProjectId}
                     onOpenProject={(id, file) => void onOpenProject(id, file)}
                     onUpdateMeta={onUpdateMeta}
                     onRemoveProject={onRemoveProject}
                     onRelocateProject={onRelocateProject}
                     onRevealInExplorer={onRevealInExplorer}
-                    onEditingChange={setDeckEditing}
+                    onEditingChange={handleDeckEditingChange}
                     formatRelativeTime={formatRelativeTime}
                     formatDateTime={formatDateTime}
                   />
@@ -975,7 +990,6 @@ export function ProjectManagerModal({
                     </button>
                   </div>
 
-                  {/* 3 Template Cards */}
                   <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     {TEMPLATES.map((tpl) => {
                       const active = selectedTemplate === tpl.id;
@@ -1008,7 +1022,6 @@ export function ProjectManagerModal({
                     })}
                   </div>
 
-                  {/* Name input */}
                   <div className="mt-4">
                     <label className="block text-[11px] font-medium text-[var(--ga-text-sub)]">
                       项目名称
@@ -1026,7 +1039,6 @@ export function ProjectManagerModal({
                     />
                   </div>
 
-                  {/* Optional save location checkbox */}
                   <label className="mt-3 flex cursor-pointer items-center gap-2 text-[11.5px] text-[var(--ga-text-sub)]">
                     <input
                       type="checkbox"

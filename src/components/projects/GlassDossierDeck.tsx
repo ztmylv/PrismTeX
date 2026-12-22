@@ -97,16 +97,36 @@ export function GlassDossierDeck({
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const tagInputRef = useRef<HTMLInputElement | null>(null);
   const confirmTimerRef = useRef<number | null>(null);
+  // Per-project draft preservation map so hovering other folders never discards unsaved edits
+  const draftsRef = useRef<Map<string, { name?: string; note?: string; tag?: string }>>(new Map());
+  const prevProjectIdRef = useRef<string>(project.id);
 
   useEffect(() => {
-    setRenaming(false);
-    setNameDraft(project.name);
-    setNoteDraft(project.notes);
-    setAddingTag(false);
-    setTagDraft('');
-    setConfirmRemove(false);
-    setCopiedPath(false);
-  }, [project.id]);
+    const prevId = prevProjectIdRef.current;
+    if (prevId !== project.id) {
+      // Save any active drafts for previous project
+      const prevDraft: { name?: string; note?: string; tag?: string } = {};
+      if (renaming) prevDraft.name = nameDraft;
+      if (noteFocused) prevDraft.note = noteDraft;
+      if (addingTag && tagDraft) prevDraft.tag = tagDraft;
+      if (Object.keys(prevDraft).length > 0) {
+        draftsRef.current.set(prevId, prevDraft);
+      } else {
+        draftsRef.current.delete(prevId);
+      }
+      prevProjectIdRef.current = project.id;
+
+      // Restore draft for newly active project if any
+      const saved = draftsRef.current.get(project.id);
+      setRenaming(false);
+      setNameDraft(saved?.name ?? project.name);
+      setNoteDraft(saved?.note ?? project.notes);
+      setAddingTag(false);
+      setTagDraft(saved?.tag ?? '');
+      setConfirmRemove(false);
+      setCopiedPath(false);
+    }
+  }, [project.id, project.name, project.notes, renaming, nameDraft, noteFocused, noteDraft, addingTag, tagDraft]);
 
   useEffect(() => {
     if (!renaming) setNameDraft(project.name);
@@ -142,6 +162,11 @@ export function GlassDossierDeck({
   const commitRename = async () => {
     const trimmed = nameDraft.trim();
     setRenaming(false);
+    const saved = draftsRef.current.get(project.id);
+    if (saved) {
+      delete saved.name;
+      if (Object.keys(saved).length === 0) draftsRef.current.delete(project.id);
+    }
     if (!trimmed || trimmed === project.name) {
       setNameDraft(project.name);
       return;
@@ -151,6 +176,11 @@ export function GlassDossierDeck({
 
   const commitNote = async () => {
     setNoteFocused(false);
+    const saved = draftsRef.current.get(project.id);
+    if (saved) {
+      delete saved.note;
+      if (Object.keys(saved).length === 0) draftsRef.current.delete(project.id);
+    }
     const trimmed = noteDraft.trim();
     if (trimmed === project.notes.trim()) return;
     await onUpdateMeta(project.id, { notes: trimmed });
@@ -170,6 +200,11 @@ export function GlassDossierDeck({
     const clean = tagDraft.trim();
     setTagDraft('');
     setAddingTag(false);
+    const saved = draftsRef.current.get(project.id);
+    if (saved) {
+      delete saved.tag;
+      if (Object.keys(saved).length === 0) draftsRef.current.delete(project.id);
+    }
     if (!clean || project.tags.includes(clean)) return;
     await onUpdateMeta(project.id, { tags: [...project.tags, clean] });
   };
@@ -209,9 +244,9 @@ export function GlassDossierDeck({
   return (
     <motion.div
       key={project.id}
-      initial={{ opacity: 0, y: 14 }}
+      initial={false}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
       className="mx-auto grid w-full max-w-[1220px] grid-cols-1 gap-4 px-5 pb-4 lg:grid-cols-[minmax(230px,1fr)_minmax(440px,1.76fr)_minmax(230px,1fr)] lg:items-end"
     >
       {/* Left Column — Recessed Charcoal Card (`关键时间 · 路径`) */}

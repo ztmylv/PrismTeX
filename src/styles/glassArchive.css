@@ -609,6 +609,57 @@
       0 12px 30px -12px rgba(15, 23, 42, 0.20);
   }
 
+  /* Wheel-scroll / preview floating lightweight tag pill (pointer-events: none) */
+  .ga-drawer-pill {
+    background: rgba(18, 28, 24, 0.88);
+    border: 1px solid rgba(147, 238, 189, 0.48);
+    color: #d6ffe6;
+    backdrop-filter: blur(18px) saturate(160%);
+    box-shadow:
+      inset 0 1px 0 rgba(226, 255, 238, 0.32),
+      0 12px 28px -10px rgba(0, 0, 0, 0.68),
+      0 0 22px -8px rgba(104, 231, 142, 0.34);
+  }
+  .ga-root[data-archive-theme="light"] .ga-drawer-pill {
+    background: rgba(255, 255, 255, 0.94);
+    border-color: rgba(5, 150, 105, 0.38);
+    color: #064e3b;
+    box-shadow:
+      inset 0 1px 0 #ffffff,
+      0 10px 24px -10px rgba(15, 23, 42, 0.18);
+  }
+
+  /* Unfolded spine-hinged real DOM overlay leaves (aligned pixel-perfect to SVG geometry) */
+  .ga-folio-cover-leaf {
+    color: #f4fff7;
+    background: linear-gradient(
+      165deg,
+      rgba(105, 212, 151, 0.24) 0%,
+      rgba(21, 93, 71, 0.16) 56%,
+      rgba(16, 55, 45, 0.28) 100%
+    );
+  }
+  .ga-root[data-archive-theme="light"] .ga-folio-cover-leaf {
+    color: #052e22;
+    background: linear-gradient(
+      165deg,
+      rgba(220, 250, 232, 0.48) 0%,
+      rgba(182, 238, 206, 0.34) 100%
+    );
+  }
+
+  .ga-drawer-import-btn {
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px dashed var(--ga-border-strong);
+    color: var(--ga-text-muted);
+    transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+  }
+  .ga-drawer-import-btn:hover {
+    background: var(--ga-emerald-soft);
+    border-color: var(--ga-emerald-border);
+    color: var(--ga-emerald-bright);
+  }
+
   /* Unfolded Flat Dual-Page Liquid Glass Folio */
   .ga-folio-shell {
     border: 1px solid rgba(134, 242, 166, 0.42);
