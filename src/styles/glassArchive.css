@@ -1,105 +1,131 @@
 @layer components {
   .ga-root {
-    --ga-bg: #05070a;
-    --ga-dot: rgba(255, 255, 255, 0.085);
-    --ga-text: rgba(244, 248, 252, 0.96);
-    --ga-text-sub: rgba(196, 208, 222, 0.78);
-    --ga-text-muted: rgba(140, 156, 176, 0.62);
+    /* ClauseOS Blue Charcoal Obsidian + Signature Harmony Green */
+    --ga-bg: #02060e;
+    --ga-dot: rgba(255, 255, 255, 0.082);
+    --ga-text: rgba(246, 250, 255, 0.96);
+    --ga-text-sub: rgba(196, 210, 224, 0.80);
+    --ga-text-muted: rgba(138, 156, 178, 0.64);
+    --ga-harmony: #68e78e;
     --ga-emerald: #10b981;
-    --ga-emerald-bright: #34d399;
-    --ga-emerald-soft: rgba(16, 185, 129, 0.18);
-    --ga-emerald-border: rgba(52, 211, 153, 0.44);
-    --ga-emerald-glow: rgba(16, 185, 129, 0.34);
-    --ga-surface: rgba(16, 21, 28, 0.56);
-    --ga-surface-strong: rgba(13, 18, 25, 0.80);
-    --ga-surface-hover: rgba(255, 255, 255, 0.10);
-    --ga-border: rgba(255, 255, 255, 0.11);
-    --ga-border-strong: rgba(255, 255, 255, 0.22);
-    --ga-rim-top: rgba(255, 255, 255, 0.30);
-    --ga-folder-top: rgba(236, 242, 248, 0.24);
-    --ga-folder-mid: rgba(206, 216, 228, 0.11);
-    --ga-folder-bot: rgba(18, 24, 32, 0.36);
-    --ga-folder-sheet: rgba(235, 243, 250, 0.18);
-    --ga-folder-sheet-border: rgba(255, 255, 255, 0.22);
-    --ga-deck-bg: rgba(12, 16, 22, 0.66);
+    --ga-emerald-deep: #052e22;
+    --ga-emerald-bright: #68e78e;
+    --ga-emerald-soft: rgba(104, 231, 142, 0.14);
+    --ga-emerald-border: rgba(104, 231, 142, 0.48);
+    --ga-emerald-glow: rgba(104, 231, 142, 0.34);
+    --ga-surface: rgba(13, 17, 23, 0.72);
+    --ga-surface-strong: rgba(10, 14, 21, 0.90);
+    --ga-surface-hover: rgba(255, 255, 255, 0.09);
+    --ga-border: rgba(255, 255, 255, 0.105);
+    --ga-border-strong: rgba(255, 255, 255, 0.21);
+    --ga-edge-catch: rgba(255, 255, 255, 0.56);
+    --ga-rim-top: rgba(255, 255, 255, 0.28);
+    --ga-deck-bg: linear-gradient(180deg, rgba(16, 21, 29, 0.86) 0%, rgba(11, 15, 21, 0.90) 100%);
+    --ga-folder-back-top: rgba(226, 234, 244, 0.26);
+    --ga-folder-back-bot: rgba(18, 24, 34, 0.52);
+    --ga-folder-front-top: rgba(238, 244, 250, 0.22);
+    --ga-folder-front-bot: rgba(14, 20, 28, 0.62);
+    --ga-folder-sheet: rgba(246, 250, 255, 0.24);
+    --ga-folder-sheet-border: rgba(255, 255, 255, 0.30);
     --ga-pocket-bg: linear-gradient(
-      165deg,
-      rgba(22, 118, 86, 0.46) 0%,
-      rgba(12, 68, 52, 0.58) 52%,
-      rgba(8, 36, 29, 0.72) 100%
+      166deg,
+      rgba(104, 231, 142, 0.42) 0%,
+      rgba(16, 158, 106, 0.48) 38%,
+      rgba(8, 72, 52, 0.72) 74%,
+      rgba(5, 46, 34, 0.86) 100%
     );
     --ga-callout-bg: linear-gradient(
-      145deg,
-      rgba(232, 242, 238, 0.82) 0%,
-      rgba(206, 228, 218, 0.66) 65%,
-      rgba(176, 226, 206, 0.58) 100%
+      118deg,
+      rgba(246, 252, 249, 0.88) 0%,
+      rgba(218, 244, 230, 0.62) 56%,
+      rgba(104, 231, 142, 0.26) 100%
     );
-    --ga-callout-text: #0b1914;
-    --ga-callout-muted: rgba(11, 25, 20, 0.64);
-    --ga-scrim: rgba(4, 6, 9, 0.76);
+    --ga-callout-text: #061b12;
+    --ga-callout-muted: rgba(6, 27, 18, 0.58);
+    --ga-scrim: rgba(2, 6, 14, 0.80);
     --ga-scroll: rgba(255, 255, 255, 0.16);
-    --ga-scroll-hover: rgba(52, 211, 153, 0.42);
+    --ga-scroll-hover: rgba(104, 231, 142, 0.48);
+    --ga-menu-hover: rgba(255, 255, 255, 0.08);
+    --ga-orb-core: #042217;
+    --ga-timeline-line: rgba(255, 255, 255, 0.72);
+    --ga-timeline-line-fade: rgba(255, 255, 255, 0.25);
+    --ga-timeline-marker: rgba(255, 255, 255, 0.90);
+    --ga-timeline-dash: rgba(255, 255, 255, 0.45);
+    --ga-tab-dot: rgba(255, 255, 255, 0.85);
     color: var(--ga-text);
     background-color: var(--ga-bg);
   }
 
   .ga-root[data-archive-theme="light"] {
-    --ga-bg: #eef2f6;
-    --ga-dot: rgba(15, 23, 42, 0.085);
-    --ga-text: rgba(12, 20, 32, 0.96);
-    --ga-text-sub: rgba(30, 44, 62, 0.80);
+    --ga-bg: #eef3f7;
+    --ga-dot: rgba(15, 23, 42, 0.08);
+    --ga-text: rgba(10, 20, 32, 0.96);
+    --ga-text-sub: rgba(30, 44, 62, 0.82);
     --ga-text-muted: rgba(68, 86, 108, 0.66);
+    --ga-harmony: #10b981;
     --ga-emerald: #059669;
-    --ga-emerald-bright: #10b981;
-    --ga-emerald-soft: rgba(5, 150, 105, 0.14);
+    --ga-emerald-deep: #064e3b;
+    --ga-emerald-bright: #059669;
+    --ga-emerald-soft: rgba(16, 185, 129, 0.14);
     --ga-emerald-border: rgba(5, 150, 105, 0.42);
     --ga-emerald-glow: rgba(16, 185, 129, 0.24);
-    --ga-surface: rgba(255, 255, 255, 0.64);
-    --ga-surface-strong: rgba(255, 255, 255, 0.86);
-    --ga-surface-hover: rgba(15, 23, 42, 0.07);
-    --ga-border: rgba(15, 23, 42, 0.11);
-    --ga-border-strong: rgba(15, 23, 42, 0.20);
-    --ga-rim-top: rgba(255, 255, 255, 0.92);
-    --ga-folder-top: rgba(255, 255, 255, 0.82);
-    --ga-folder-mid: rgba(238, 244, 250, 0.56);
-    --ga-folder-bot: rgba(208, 220, 232, 0.46);
-    --ga-folder-sheet: rgba(255, 255, 255, 0.86);
+    --ga-surface: rgba(255, 255, 255, 0.72);
+    --ga-surface-strong: rgba(255, 255, 255, 0.92);
+    --ga-surface-hover: rgba(15, 23, 42, 0.06);
+    --ga-border: rgba(15, 23, 42, 0.105);
+    --ga-border-strong: rgba(15, 23, 42, 0.19);
+    --ga-edge-catch: rgba(255, 255, 255, 0.95);
+    --ga-rim-top: rgba(255, 255, 255, 0.94);
+    --ga-deck-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(240, 246, 250, 0.88) 100%);
+    --ga-folder-back-top: rgba(255, 255, 255, 0.88);
+    --ga-folder-back-bot: rgba(204, 218, 232, 0.64);
+    --ga-folder-front-top: rgba(255, 255, 255, 0.78);
+    --ga-folder-front-bot: rgba(196, 212, 228, 0.56);
+    --ga-folder-sheet: rgba(255, 255, 255, 0.92);
     --ga-folder-sheet-border: rgba(15, 23, 42, 0.10);
-    --ga-deck-bg: rgba(255, 255, 255, 0.68);
     --ga-pocket-bg: linear-gradient(
-      165deg,
-      rgba(16, 185, 129, 0.28) 0%,
-      rgba(232, 248, 242, 0.82) 56%,
-      rgba(216, 242, 232, 0.88) 100%
+      166deg,
+      rgba(104, 231, 142, 0.34) 0%,
+      rgba(220, 248, 232, 0.86) 46%,
+      rgba(196, 238, 216, 0.92) 100%
     );
     --ga-callout-bg: linear-gradient(
-      145deg,
-      rgba(255, 255, 255, 0.92) 0%,
-      rgba(236, 250, 244, 0.86) 100%
+      118deg,
+      rgba(255, 255, 255, 0.96) 0%,
+      rgba(232, 252, 241, 0.88) 64%,
+      rgba(104, 231, 142, 0.28) 100%
     );
-    --ga-callout-text: #06251b;
-    --ga-callout-muted: rgba(6, 37, 27, 0.62);
-    --ga-scrim: rgba(226, 234, 242, 0.62);
+    --ga-callout-text: #05261a;
+    --ga-callout-muted: rgba(5, 38, 26, 0.60);
+    --ga-scrim: rgba(226, 234, 242, 0.66);
     --ga-scroll: rgba(15, 23, 42, 0.16);
-    --ga-scroll-hover: rgba(5, 150, 105, 0.42);
+    --ga-scroll-hover: rgba(5, 150, 105, 0.44);
+    --ga-menu-hover: rgba(15, 23, 42, 0.06);
+    --ga-orb-core: #ecfdf5;
+    --ga-timeline-line: rgba(6, 78, 59, 0.48);
+    --ga-timeline-line-fade: rgba(6, 78, 59, 0.14);
+    --ga-timeline-marker: rgba(5, 122, 85, 0.88);
+    --ga-timeline-dash: rgba(6, 78, 59, 0.34);
+    --ga-tab-dot: rgba(5, 150, 105, 0.72);
   }
 
-  /* Studio micro-dot matrix backdrop */
+  /* Studio micro-dot matrix backdrop (22px ClauseOS pitch) */
   .ga-dot-matrix {
     background-image: radial-gradient(var(--ga-dot) 1px, transparent 1px);
-    background-size: 20px 20px;
-    mask-image: radial-gradient(ellipse 88% 82% at 50% 44%, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.35) 68%, transparent 100%);
+    background-size: 22px 22px;
+    mask-image: radial-gradient(ellipse 90% 84% at 50% 42%, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.36) 66%, transparent 100%);
   }
 
-  /* Top floating Liquid Glass capsule button/container */
+  /* Top floating Liquid Glass capsule pills */
   .ga-capsule {
     background: var(--ga-surface);
     border: 1px solid var(--ga-border);
+    border-top-color: var(--ga-border-strong);
     backdrop-filter: blur(18px) saturate(155%);
     box-shadow:
       inset 0 1px 0 var(--ga-rim-top),
-      inset 0 -0.5px 0 rgba(255, 255, 255, 0.05),
-      0 8px 24px -10px rgba(0, 0, 0, 0.42);
+      inset 0 -0.5px 0 rgba(255, 255, 255, 0.04),
+      0 10px 26px -12px rgba(0, 0, 0, 0.56);
     transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 180ms ease;
   }
 
@@ -113,114 +139,190 @@
     border-color: var(--ga-emerald-border);
     color: var(--ga-emerald-bright);
     box-shadow:
-      inset 0 1px 0 rgba(167, 243, 208, 0.38),
-      0 0 22px -6px var(--ga-emerald-glow);
+      inset 0 1px 0 rgba(198, 255, 214, 0.42),
+      0 0 24px -6px var(--ga-emerald-glow);
   }
 
   .ga-root[data-archive-theme="light"] .ga-capsule-active {
     color: #047857;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.85),
+      inset 0 1px 0 rgba(255, 255, 255, 0.88),
       0 6px 18px -6px rgba(5, 150, 105, 0.28);
+  }
+
+  /* ClauseOS Row-1 Center Luminous Harmony-Green Status Capsule */
+  .ga-harmony-pill {
+    background: linear-gradient(
+      90deg,
+      rgba(7, 46, 33, 0.84) 0%,
+      rgba(16, 128, 86, 0.72) 38%,
+      rgba(104, 231, 142, 0.44) 76%,
+      rgba(104, 231, 142, 0.56) 100%
+    );
+    border: 1px solid rgba(104, 231, 142, 0.46);
+    border-top-color: rgba(226, 255, 235, 0.70);
+    backdrop-filter: blur(22px) saturate(170%);
+    box-shadow:
+      inset 0 1px 0 rgba(235, 255, 242, 0.48),
+      inset 0 -1px 12px rgba(5, 46, 34, 0.45),
+      0 0 36px -10px rgba(104, 231, 142, 0.44),
+      0 12px 30px -12px rgba(0, 0, 0, 0.60);
+    color: #f4fff7;
+    transition: filter 160ms ease, box-shadow 180ms ease;
+  }
+
+  .ga-harmony-pill:hover {
+    filter: brightness(1.06);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.58),
+      0 0 44px -8px rgba(104, 231, 142, 0.58),
+      0 14px 32px -12px rgba(0, 0, 0, 0.64);
+  }
+
+  .ga-root[data-archive-theme="light"] .ga-harmony-pill {
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.90) 0%,
+      rgba(218, 250, 230, 0.92) 48%,
+      rgba(104, 231, 142, 0.56) 100%
+    );
+    border-color: rgba(5, 150, 105, 0.38);
+    border-top-color: rgba(255, 255, 255, 0.96);
+    color: #052e22;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 8px 24px -10px rgba(5, 150, 105, 0.34);
   }
 
   /* Elevated popover & template sub-modal */
   .ga-popover {
     background: var(--ga-surface-strong);
     border: 1px solid var(--ga-border-strong);
-    backdrop-filter: blur(26px) saturate(165%);
+    border-top-color: rgba(255, 255, 255, 0.34);
+    backdrop-filter: blur(28px) saturate(165%);
     box-shadow:
       inset 0 1px 0 var(--ga-rim-top),
-      0 22px 56px -14px rgba(0, 0, 0, 0.58);
+      0 24px 60px -14px rgba(0, 0, 0, 0.68);
+  }
+
+  /* Theme-aware menu row hover */
+  .ga-menu-item {
+    color: var(--ga-text-sub);
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .ga-menu-item:hover {
+    background: var(--ga-menu-hover);
+    color: var(--ga-text);
   }
 
   /* Primary Emerald CTA pill */
   .ga-emerald-cta {
-    background: linear-gradient(180deg, #16c48a 0%, #0d9668 100%);
-    border: 1px solid rgba(167, 243, 208, 0.48);
-    color: #f4fffb;
+    background: linear-gradient(180deg, #68e78e 0%, #10b981 55%, #0a8d62 100%);
+    border: 1px solid rgba(226, 255, 235, 0.58);
+    color: #032215;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.42),
-      0 6px 20px -4px rgba(16, 185, 129, 0.52);
+      inset 0 1px 0 rgba(255, 255, 255, 0.62),
+      0 6px 22px -4px rgba(104, 231, 142, 0.46);
     transition: filter 150ms ease, transform 120ms ease, box-shadow 180ms ease;
   }
 
   .ga-emerald-cta:hover {
-    filter: brightness(1.07);
+    filter: brightness(1.06);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.52),
-      0 10px 26px -4px rgba(16, 185, 129, 0.62);
+      inset 0 1px 0 rgba(255, 255, 255, 0.72),
+      0 10px 28px -4px rgba(104, 231, 142, 0.62);
   }
 
   .ga-emerald-cta:active {
     transform: scale(0.975);
   }
 
-  /* 3D Fanned Glass Folder */
-  .ga-folder-card {
+  /* ClauseOS Floor-Glow Emerald Action Pill (Bottom of right deck) */
+  .ga-floor-glow-btn {
+    background: linear-gradient(180deg, #86f2a6 0%, #38d97c 56%, #14a86c 100%);
+    border: 1px solid rgba(235, 255, 242, 0.72);
+    color: #032215;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.72),
+      0 8px 26px -4px rgba(104, 231, 142, 0.62),
+      0 16px 42px -2px rgba(104, 231, 142, 0.42);
+    transition: filter 160ms ease, transform 120ms ease, box-shadow 180ms ease;
+  }
+  .ga-floor-glow-btn:hover {
+    filter: brightness(1.06);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.85),
+      0 10px 30px -4px rgba(104, 231, 142, 0.76),
+      0 20px 50px 0 rgba(104, 231, 142, 0.50);
+  }
+  .ga-floor-glow-btn:active {
+    transform: scale(0.975);
+  }
+
+  /* Ambient smoked acrylic glass backplate for 3D fanned dividers */
+  .ga-folder-backplate {
     background: linear-gradient(
       152deg,
-      var(--ga-folder-top) 0%,
-      var(--ga-folder-mid) 44%,
-      var(--ga-folder-bot) 100%
+      var(--ga-folder-back-top) 0%,
+      rgba(164, 180, 198, 0.12) 48%,
+      var(--ga-folder-back-bot) 100%
     );
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    border-top-color: rgba(255, 255, 255, 0.46);
-    border-left-color: rgba(255, 255, 255, 0.36);
-    backdrop-filter: blur(18px) saturate(145%);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-top-color: var(--ga-edge-catch);
+    border-left-color: rgba(255, 255, 255, 0.44);
+    backdrop-filter: blur(14px) saturate(140%);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.42),
-      inset 1px 0 0 rgba(255, 255, 255, 0.22),
-      inset -2px 0 8px rgba(0, 0, 0, 0.16),
-      0 22px 46px -14px rgba(0, 0, 0, 0.65);
+      inset 0 1px 0 rgba(255, 255, 255, 0.50),
+      inset 1px 0 0 rgba(255, 255, 255, 0.26),
+      0 24px 48px -18px rgba(0, 0, 0, 0.76);
     transform-style: preserve-3d;
   }
 
-  .ga-root[data-archive-theme="light"] .ga-folder-card {
-    border-color: rgba(255, 255, 255, 0.82);
+  .ga-root[data-archive-theme="light"] .ga-folder-backplate {
+    border-color: rgba(255, 255, 255, 0.86);
     border-right-color: rgba(15, 23, 42, 0.12);
     border-bottom-color: rgba(15, 23, 42, 0.14);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.95),
-      inset 1px 0 0 rgba(255, 255, 255, 0.72),
-      0 20px 42px -16px rgba(15, 23, 42, 0.24);
+      inset 0 1px 0 rgba(255, 255, 255, 0.96),
+      0 20px 44px -18px rgba(15, 23, 42, 0.22);
   }
 
-  .ga-folder-card-active {
+  .ga-folder-backplate-active {
     background: linear-gradient(
-      148deg,
-      rgba(52, 211, 153, 0.46) 0%,
-      rgba(16, 185, 129, 0.36) 46%,
-      rgba(6, 78, 59, 0.76) 100%
+      146deg,
+      rgba(104, 231, 142, 0.56) 0%,
+      rgba(16, 185, 129, 0.46) 44%,
+      rgba(5, 46, 34, 0.86) 100%
     );
-    border: 1px solid rgba(110, 231, 183, 0.68);
-    border-top-color: rgba(209, 250, 229, 0.82);
-    border-left-color: rgba(167, 243, 208, 0.74);
-    backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid rgba(104, 231, 142, 0.72);
+    border-top-color: rgba(236, 255, 242, 0.90);
+    border-left-color: rgba(190, 255, 212, 0.78);
+    backdrop-filter: blur(22px) saturate(185%);
     box-shadow:
-      inset 0 1px 0 rgba(236, 253, 245, 0.65),
-      inset 2px 0 12px rgba(110, 231, 183, 0.28),
-      inset 0 -18px 28px rgba(4, 47, 36, 0.42),
-      0 0 56px -6px rgba(16, 185, 129, 0.48),
-      0 28px 60px -16px rgba(0, 0, 0, 0.72);
+      inset 0 1.5px 0 rgba(242, 255, 246, 0.76),
+      inset 2px 0 14px rgba(104, 231, 142, 0.34),
+      inset 0 -22px 32px rgba(5, 46, 34, 0.56),
+      0 0 64px -4px rgba(104, 231, 142, 0.52),
+      0 30px 66px -16px rgba(0, 0, 0, 0.80);
   }
 
-  .ga-root[data-archive-theme="light"] .ga-folder-card-active {
+  .ga-root[data-archive-theme="light"] .ga-folder-backplate-active {
     background: linear-gradient(
-      148deg,
-      rgba(52, 211, 153, 0.56) 0%,
-      rgba(16, 185, 129, 0.38) 54%,
-      rgba(5, 122, 85, 0.48) 100%
+      146deg,
+      rgba(104, 231, 142, 0.62) 0%,
+      rgba(16, 185, 129, 0.42) 56%,
+      rgba(5, 112, 78, 0.50) 100%
     );
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.82),
-      0 0 42px -6px rgba(16, 185, 129, 0.38),
-      0 26px 52px -16px rgba(6, 78, 59, 0.30);
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.86),
+      0 0 46px -4px rgba(16, 185, 129, 0.40),
+      0 26px 54px -16px rgba(6, 78, 59, 0.28);
   }
 
   .ga-folder-sheet {
-    background: linear-gradient(170deg, var(--ga-folder-sheet) 0%, transparent 100%);
+    background: linear-gradient(172deg, var(--ga-folder-sheet) 0%, rgba(255, 255, 255, 0.04) 100%);
     border: 1px solid var(--ga-folder-sheet-border);
+    border-top-color: rgba(255, 255, 255, 0.54);
   }
 
   .ga-folder-import-slot {
@@ -233,95 +335,128 @@
   .ga-folder-import-slot:hover {
     border-color: var(--ga-emerald-border);
     background: var(--ga-emerald-soft);
-    box-shadow: 0 0 28px -8px var(--ga-emerald-glow);
+    box-shadow: 0 0 30px -6px var(--ga-emerald-glow);
   }
 
-  /* Floating frosted callout card beside active folder */
+  /* Subsurface Emerald Bleed Callout Card */
   .ga-folder-callout {
     background: var(--ga-callout-bg);
     color: var(--ga-callout-text);
-    border: 1px solid rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    border-right-color: rgba(167, 255, 196, 0.52);
+    backdrop-filter: blur(24px) saturate(165%);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.90),
-      inset 0 -1px 0 rgba(16, 185, 129, 0.24),
-      0 18px 42px -12px rgba(0, 0, 0, 0.56),
-      0 0 26px -10px rgba(52, 211, 153, 0.36);
+      inset 0 1px 0 rgba(255, 255, 255, 0.94),
+      inset 1px 0 0 rgba(255, 255, 255, 0.70),
+      inset -1px 0 12px rgba(104, 231, 142, 0.24),
+      0 22px 48px -12px rgba(0, 0, 0, 0.68),
+      0 0 30px -10px rgba(104, 231, 142, 0.44);
   }
 
-  /* Lower 3-column Dossier Deck */
+  /* ClauseOS vivid #68E78E radial status orb with dark center dot */
+  .ga-orb-glow {
+    background: radial-gradient(
+      circle at 50% 50%,
+      #a8ffbf 0%,
+      #68e78e 42%,
+      rgba(104, 231, 142, 0.34) 72%,
+      transparent 100%
+    );
+    box-shadow: 0 0 16px 2px rgba(104, 231, 142, 0.52);
+  }
+
+  /* Lower 3-column Recessed Charcoal Cards */
   .ga-side-deck {
     background: var(--ga-deck-bg);
     border: 1px solid var(--ga-border);
-    backdrop-filter: blur(20px) saturate(140%);
+    border-top-color: rgba(255, 255, 255, 0.19);
+    border-left-color: rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(22px) saturate(140%);
     box-shadow:
       inset 0 1px 0 var(--ga-rim-top),
-      0 20px 50px -20px rgba(0, 0, 0, 0.62);
+      inset 0 18px 36px -28px rgba(255, 255, 255, 0.08),
+      0 24px 54px -20px rgba(0, 0, 0, 0.74);
   }
 
-  .ga-dossier-back-sheet {
+  /* Angled frosted document tabs rising from back of center pocket */
+  .ga-dossier-tab-sheet {
     background: linear-gradient(
-      175deg,
-      rgba(167, 243, 208, 0.16) 0%,
-      rgba(16, 185, 129, 0.12) 48%,
-      rgba(8, 44, 34, 0.38) 100%
+      165deg,
+      rgba(220, 255, 232, 0.22) 0%,
+      rgba(104, 231, 142, 0.13) 48%,
+      rgba(5, 46, 34, 0.56) 100%
     );
-    border: 1px solid rgba(110, 231, 183, 0.26);
-    border-top-color: rgba(209, 250, 229, 0.42);
-    backdrop-filter: blur(14px) saturate(150%);
+    border: 1px solid rgba(182, 255, 206, 0.32);
+    border-top-color: rgba(238, 255, 244, 0.62);
+    border-left-color: rgba(220, 255, 232, 0.44);
+    backdrop-filter: blur(18px) saturate(155%);
     box-shadow:
-      inset 0 1px 0 rgba(236, 253, 245, 0.32),
-      0 12px 28px -12px rgba(0, 0, 0, 0.50);
+      inset 0 1px 0 rgba(242, 255, 246, 0.48),
+      0 14px 30px -14px rgba(0, 0, 0, 0.60);
   }
 
-  .ga-root[data-archive-theme="light"] .ga-dossier-back-sheet {
+  .ga-root[data-archive-theme="light"] .ga-dossier-tab-sheet {
     background: linear-gradient(
-      175deg,
-      rgba(255, 255, 255, 0.80) 0%,
-      rgba(218, 246, 236, 0.68) 100%
+      165deg,
+      rgba(255, 255, 255, 0.90) 0%,
+      rgba(218, 248, 230, 0.78) 100%
     );
-    border-color: rgba(16, 185, 129, 0.28);
+    border-color: rgba(16, 185, 129, 0.30);
+    border-top-color: rgba(255, 255, 255, 0.95);
   }
 
   .ga-dossier-pocket {
     background: var(--ga-pocket-bg);
-    border: 1px solid rgba(110, 231, 183, 0.46);
-    border-top-color: rgba(209, 250, 229, 0.68);
-    backdrop-filter: blur(26px) saturate(175%);
+    border: 1px solid rgba(104, 231, 142, 0.44);
+    border-top: none;
+    backdrop-filter: blur(28px) saturate(180%);
     box-shadow:
-      inset 0 1px 0 rgba(236, 253, 245, 0.48),
-      inset 0 -1px 0 rgba(16, 185, 129, 0.16),
-      0 0 64px -18px rgba(16, 185, 129, 0.36),
-      0 28px 64px -18px rgba(0, 0, 0, 0.66);
+      inset 0 -1px 0 rgba(104, 231, 142, 0.18),
+      inset 1px 0 0 rgba(226, 255, 235, 0.26),
+      0 0 76px -18px rgba(104, 231, 142, 0.38),
+      0 30px 70px -18px rgba(0, 0, 0, 0.76);
   }
 
   .ga-root[data-archive-theme="light"] .ga-dossier-pocket {
-    border-color: rgba(5, 150, 105, 0.38);
-    border-top-color: rgba(255, 255, 255, 0.90);
+    border-color: rgba(5, 150, 105, 0.36);
+    border-top: none;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.92),
-      0 0 48px -18px rgba(16, 185, 129, 0.24),
-      0 24px 52px -18px rgba(6, 78, 59, 0.22);
+      inset 0 -1px 0 rgba(5, 150, 105, 0.16),
+      0 0 50px -18px rgba(16, 185, 129, 0.24),
+      0 26px 56px -18px rgba(6, 78, 59, 0.22);
   }
 
   .ga-dossier-highlight-strip {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.08) 100%);
-    border: 1px solid rgba(236, 253, 245, 0.34);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.08) 100%);
+    border: 1px solid rgba(236, 255, 244, 0.36);
+    border-top-color: rgba(255, 255, 255, 0.56);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
   }
 
   .ga-root[data-archive-theme="light"] .ga-dossier-highlight-strip {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(236, 253, 245, 0.78) 100%);
-    border-color: rgba(5, 150, 105, 0.24);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(234, 252, 242, 0.84) 100%);
+    border-color: rgba(5, 150, 105, 0.26);
+  }
+
+  .ga-dossier-subcard {
+    background: rgba(5, 36, 26, 0.38);
+    border: 1px solid rgba(182, 255, 206, 0.20);
+    border-top-color: rgba(226, 255, 235, 0.30);
+  }
+
+  .ga-root[data-archive-theme="light"] .ga-dossier-subcard {
+    background: rgba(255, 255, 255, 0.56);
+    border-color: rgba(5, 150, 105, 0.18);
   }
 
   .ga-grid-card {
     background: var(--ga-surface);
     border: 1px solid var(--ga-border);
+    border-top-color: var(--ga-border-strong);
     backdrop-filter: blur(18px) saturate(145%);
     box-shadow:
       inset 0 1px 0 var(--ga-rim-top),
-      0 14px 36px -14px rgba(0, 0, 0, 0.48);
+      0 14px 38px -14px rgba(0, 0, 0, 0.56);
     transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 200ms ease;
   }
 
@@ -329,9 +464,9 @@
     transform: translateY(-3px);
     border-color: var(--ga-emerald-border);
     box-shadow:
-      inset 0 1px 0 rgba(167, 243, 208, 0.38),
-      0 0 30px -10px var(--ga-emerald-glow),
-      0 20px 44px -16px rgba(0, 0, 0, 0.56);
+      inset 0 1px 0 rgba(198, 255, 214, 0.42),
+      0 0 32px -10px var(--ga-emerald-glow),
+      0 20px 46px -16px rgba(0, 0, 0, 0.62);
   }
 
   .ga-scroll::-webkit-scrollbar {
@@ -349,17 +484,17 @@
     background: var(--ga-scroll-hover);
   }
 
-  /* Theme-aware semantic badges & accent text so both dark & light themes stay crisp */
+  /* Theme-aware semantic badges & accent text */
   .ga-accent-text {
-    color: #6ee7b7;
+    color: #68e78e;
   }
   .ga-root[data-archive-theme="light"] .ga-accent-text {
     color: #047857;
   }
 
   .ga-tag-chip {
-    background: rgba(52, 211, 153, 0.22);
-    border: 1px solid rgba(167, 243, 208, 0.42);
+    background: rgba(104, 231, 142, 0.18);
+    border: 1px solid rgba(182, 255, 206, 0.40);
     color: #ecfdf5;
   }
   .ga-root[data-archive-theme="light"] .ga-tag-chip {
@@ -369,8 +504,8 @@
   }
 
   .ga-menu-active {
-    background: rgba(16, 185, 129, 0.22);
-    color: #6ee7b7;
+    background: rgba(104, 231, 142, 0.18);
+    color: #68e78e;
   }
   .ga-root[data-archive-theme="light"] .ga-menu-active {
     background: rgba(5, 150, 105, 0.14);
@@ -378,9 +513,9 @@
   }
 
   .ga-status-success {
-    background: rgba(16, 185, 129, 0.16);
-    border: 1px solid rgba(52, 211, 153, 0.36);
-    color: #6ee7b7;
+    background: rgba(104, 231, 142, 0.16);
+    border: 1px solid rgba(104, 231, 142, 0.38);
+    color: #86f2a6;
   }
   .ga-root[data-archive-theme="light"] .ga-status-success {
     background: rgba(16, 185, 129, 0.12);
@@ -390,7 +525,7 @@
 
   .ga-status-warning {
     background: rgba(245, 158, 11, 0.18);
-    border: 1px solid rgba(251, 191, 36, 0.40);
+    border: 1px solid rgba(251, 191, 36, 0.42);
     color: #fcd34d;
   }
   .ga-root[data-archive-theme="light"] .ga-status-warning {
@@ -401,7 +536,7 @@
 
   .ga-status-error {
     background: rgba(244, 63, 94, 0.18);
-    border: 1px solid rgba(251, 113, 133, 0.40);
+    border: 1px solid rgba(251, 113, 133, 0.42);
     color: #fda4af;
   }
   .ga-root[data-archive-theme="light"] .ga-status-error {
@@ -420,17 +555,17 @@
   }
 
   .ga-subtle-field {
-    background: rgba(0, 0, 0, 0.20);
+    background: rgba(2, 6, 14, 0.36);
     border: 1px solid var(--ga-border);
     color: var(--ga-text);
   }
   .ga-root[data-archive-theme="light"] .ga-subtle-field {
-    background: rgba(255, 255, 255, 0.68);
+    background: rgba(255, 255, 255, 0.72);
   }
 
   .ga-danger-confirm {
-    background: rgba(244, 63, 94, 0.26);
-    border: 1px solid rgba(251, 113, 133, 0.56);
+    background: rgba(244, 63, 94, 0.28);
+    border: 1px solid rgba(251, 113, 133, 0.58);
     color: #ffe4e6;
   }
   .ga-root[data-archive-theme="light"] .ga-danger-confirm {

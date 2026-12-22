@@ -21,8 +21,9 @@ void main() {
 }
 `;
 
-// Low-power studio atmosphere shader: deep obsidian/alabaster studio horizon,
-// subtle curved glass arc rail, and volumetric emerald caustic glow tracking focusOffset.
+// ClauseOS-inspired low-power studio atmosphere shader:
+// Deep Blue Charcoal (#02060e) canvas, volumetric Harmony-Green (#68e78e) caustic glow
+// behind focused folder and lower dossier deck, plus subtle vertical studio light sweep.
 const FRAG_SRC = `
 precision mediump float;
 varying vec2 v_uv;
@@ -37,62 +38,64 @@ void main() {
   float aspect = u_res.x / max(u_res.y, 1.0);
   vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);
 
-  float t = u_time * 0.35;
-  vec2 focusPos = vec2(u_focus * aspect * 0.19 + u_ptr.x * 0.08, 0.08 + u_ptr.y * 0.03);
+  float t = u_time * 0.36;
+  vec2 focusPos = vec2(u_focus * aspect * 0.16 + u_ptr.x * 0.07, 0.08 + u_ptr.y * 0.025);
 
-  // Subtle volumetric emerald caustic behind focused 3D folder
-  float dFocus = length((p - focusPos) * vec2(0.88, 1.24));
-  float causticCore = exp(-dFocus * dFocus * 7.2);
-  float causticHalo = exp(-dFocus * dFocus * 2.1);
-  float breath = 0.92 + 0.08 * sin(t * 1.4);
+  // Volumetric Harmony-Green caustic core + soft studio halo behind active folder
+  float dFocus = length((p - focusPos) * vec2(0.86, 1.28));
+  float causticCore = exp(-dFocus * dFocus * 6.8);
+  float causticHalo = exp(-dFocus * dFocus * 1.9);
+  float breath = 0.90 + 0.10 * sin(t * 1.35);
 
-  // Lower studio bounce glow illuminating the center dossier deck
-  vec2 deckPos = vec2(u_ptr.x * 0.05, -0.36);
-  float dDeck = length((p - deckPos) * vec2(0.72, 1.55));
-  float deckGlow = exp(-dDeck * dDeck * 3.4);
+  // Subtle slow vertical studio light sweep across the emerald zone
+  float sweepX = focusPos.x + sin(t * 0.55) * 0.16;
+  float sweepBeam = exp(-pow((p.x - sweepX) * 5.2, 2.0)) * exp(-pow((p.y - 0.02) * 2.1, 2.0));
 
-  // Curved glass arc rail above the fanned folders
-  float arcCenterY = -0.78;
-  float arcDist = length(vec2(p.x * 0.86, p.y - arcCenterY));
-  float arcMask = smoothstep(0.66, 0.02, abs(p.x));
-  float arcLine = exp(-pow((arcDist - 1.15) * 195.0, 2.0)) * arcMask;
-  float arcGlow = exp(-pow((arcDist - 1.15) * 28.0, 2.0)) * arcMask;
+  // Lower deck bounce glow illuminating the center emerald dossier pocket
+  vec2 deckPos = vec2(u_ptr.x * 0.04, -0.35);
+  float dDeck = length((p - deckPos) * vec2(0.68, 1.50));
+  float deckGlow = exp(-dDeck * dDeck * 3.1);
 
-  // Soft studio horizon sweep
-  float horizon = exp(-pow((p.y + 0.06) * 4.2, 2.0)) * 0.18;
+  // Subtle studio horizon band
+  float horizon = exp(-pow((p.y + 0.04) * 3.8, 2.0)) * 0.14;
+
+  // Faint floor-glow under the right column action pill
+  vec2 rightGlowPos = vec2(aspect * 0.31, -0.44);
+  float rightGlow = exp(-pow(length((p - rightGlowPos) * vec2(1.4, 2.2)), 2.0) * 6.5);
 
   if (u_dark > 0.5) {
-    vec3 base = vec3(0.019, 0.027, 0.039); // #05070a obsidian studio
+    vec3 base = vec3(0.0078, 0.0235, 0.0549); // #02060e blue charcoal
+    vec3 harmony = vec3(0.408, 0.906, 0.557); // #68e78e
     vec3 emerald = vec3(0.063, 0.725, 0.506); // #10b981
-    vec3 mint = vec3(0.204, 0.827, 0.600); // #34d399
-    vec3 cool = vec3(0.11, 0.17, 0.22);
+    vec3 deepForest = vec3(0.020, 0.180, 0.133); // #052e22
+    vec3 coolSlate = vec3(0.06, 0.10, 0.16);
 
     vec3 col = base;
-    col += cool * horizon * 0.42;
-    col += emerald * causticHalo * 0.19 * breath;
-    col += mint * causticCore * 0.26 * breath;
-    col += emerald * deckGlow * 0.16;
-    col += mix(vec3(0.72, 0.84, 0.80), mint, 0.45) * arcLine * 0.20;
-    col += emerald * arcGlow * 0.045;
+    col += coolSlate * horizon * 0.50;
+    col += deepForest * causticHalo * 0.55;
+    col += emerald * causticHalo * 0.22 * breath;
+    col += harmony * causticCore * 0.28 * breath;
+    col += harmony * sweepBeam * 0.075;
+    col += emerald * deckGlow * 0.18;
+    col += harmony * rightGlow * 0.11;
 
-    // Gentle edge vignette for luxury product photography depth
-    float vig = smoothstep(1.22, 0.24, length(p * vec2(0.76, 1.05)));
-    col *= mix(0.66, 1.0, vig);
+    float vig = smoothstep(1.24, 0.22, length(p * vec2(0.74, 1.06)));
+    col *= mix(0.62, 1.0, vig);
 
     gl_FragColor = vec4(col, 1.0);
   } else {
-    vec3 base = vec3(0.933, 0.949, 0.965); // #eef2f6 alabaster
-    vec3 emerald = vec3(0.039, 0.620, 0.440);
-    vec3 mist = vec3(0.76, 0.91, 0.86);
+    vec3 base = vec3(0.933, 0.953, 0.969); // #eef3f7 alabaster
+    vec3 mist = vec3(0.72, 0.94, 0.80);
+    vec3 harmony = vec3(0.408, 0.906, 0.557);
 
     vec3 col = base;
-    col = mix(col, vec3(0.985, 0.992, 0.996), horizon * 0.55);
+    col = mix(col, vec3(0.988, 0.994, 0.998), horizon * 0.6);
     col = mix(col, mist, causticHalo * 0.42 * breath);
-    col = mix(col, vec3(0.62, 0.90, 0.80), causticCore * 0.30 * breath);
-    col = mix(col, mist, deckGlow * 0.32);
-    col = mix(col, emerald, arcLine * 0.22);
+    col = mix(col, harmony, causticCore * 0.20 * breath);
+    col = mix(col, mist, sweepBeam * 0.22);
+    col = mix(col, mist, deckGlow * 0.34);
 
-    float vig = smoothstep(1.30, 0.28, length(p * vec2(0.74, 1.02)));
+    float vig = smoothstep(1.30, 0.26, length(p * vec2(0.72, 1.02)));
     col *= mix(0.93, 1.0, vig);
 
     gl_FragColor = vec4(col, 1.0);
@@ -219,14 +222,14 @@ export function GlassArchiveWebGL({
 
     const loop = (ts: number) => {
       raf = requestAnimationFrame(loop);
-      if (ts - lastDraw < 33) return; // ~30fps cap for cool GPU profile
+      if (ts - lastDraw < 33) return;
       const dt = Math.min((ts - prevTs) / 1000, 0.25);
       prevTs = ts;
       lastDraw = ts;
       simTime += dt;
 
       const s = stateRef.current;
-      const lerpFactor = Math.min(1, dt * 6.5);
+      const lerpFactor = Math.min(1, dt * 6.0);
       s.smoothFocus += (s.focusOffset - s.smoothFocus) * lerpFactor;
       s.smoothPx += (s.pointerX - s.smoothPx) * lerpFactor;
       s.smoothPy += (s.pointerY - s.smoothPy) * lerpFactor;
@@ -250,7 +253,7 @@ export function GlassArchiveWebGL({
     };
   }, [active, reducedMotion]);
 
-  const fallbackGlowPct = 50 + focusOffset * 16 + pointerX * 5;
+  const fallbackGlowPct = 50 + focusOffset * 15 + pointerX * 4;
   const useFallback = !webglReady || reducedMotion || !active;
 
   return (
@@ -267,13 +270,13 @@ export function GlassArchiveWebGL({
           style={{
             background:
               theme === 'dark'
-                ? `radial-gradient(ellipse 38% 34% at ${fallbackGlowPct}% 38%, rgba(16, 185, 129, 0.24), transparent 72%), radial-gradient(ellipse 48% 28% at 50% 88%, rgba(16, 185, 129, 0.14), transparent 70%), #05070a`
-                : `radial-gradient(ellipse 42% 36% at ${fallbackGlowPct}% 38%, rgba(16, 185, 129, 0.18), transparent 72%), radial-gradient(ellipse 50% 30% at 50% 88%, rgba(16, 185, 129, 0.10), transparent 70%), #eef2f6`,
+                ? `radial-gradient(ellipse 36% 32% at ${fallbackGlowPct}% 38%, rgba(104, 231, 142, 0.24), transparent 72%), radial-gradient(ellipse 52% 28% at 50% 88%, rgba(16, 185, 129, 0.16), transparent 72%), #02060e`
+                : `radial-gradient(ellipse 40% 34% at ${fallbackGlowPct}% 38%, rgba(104, 231, 142, 0.22), transparent 72%), radial-gradient(ellipse 52% 30% at 50% 88%, rgba(16, 185, 129, 0.12), transparent 70%), #eef3f7`,
           }}
         />
       )}
 
-      {/* Subtle studio micro-dot matrix overlay */}
+      {/* ClauseOS 22px micro-dot matrix overlay */}
       <div className="ga-dot-matrix absolute inset-0" />
     </div>
   );
