@@ -24,8 +24,9 @@ shared/
 electron/                       # Bundled to dist-electron/*.cjs via esbuild
   main.ts                       # Frameless BrowserWindow & IPC handler registration
   preload.ts                    # contextBridge exposing typed window.prismtex API
-  compiler.ts                   # Multi-engine detection, managed Tectonic downloader, compile runner, SyncTeX cache
-  synctex.ts                    # Pure TypeScript .synctex.gz / .synctex parser (forward & inverse sync)
+  compiler.ts                   # Multi-engine detection, managed Tectonic downloader, compile runner, SyncTeX cache + lazy disk reload
+  synctex.ts                    # Pure TypeScript .synctex.gz / .synctex parser, two-column spatial index, column affinity & whole-block bounds
+  latexBlocks.ts                # Comment/verbatim-aware mtime+size cached LaTeX figure/table/algorithm/graphic block parser
   logParser.ts                  # Parses Tectonic, -file-line-error, classic TeX `!`, and box/LaTeX warnings
   fsManager.ts                  # Demo workspace, open folder/file dialogs, openWorkspaceAtPath, file tree, templates, PDF export, backward-compatible settings persistence
   projectManager.ts             # Glass Archive project registry (projects.json atomic writes, live disk inspection, session restore, getProjectPreview, metadata-only remove, relocate)
@@ -86,6 +87,9 @@ scripts/
 build/
   icon.png                      # Master app icon PNG
   icon.ico                      # Windows app & NSIS installer icon
+docs/
+  index.html                    # Interactive GitHub Pages showcase site (https://ztmylv.github.io/PrismTeX/)
+
 electron-builder.yml            # Windows x64 NSIS packaging (release/PrismTeX-Setup-${version}.exe) & GitHub publish target
 .github/workflows/release.yml   # GitHub Actions workflow auto-releasing Windows NSIS installer on v*.*.* tags
 ```
@@ -108,7 +112,8 @@ electron-builder.yml            # Windows x64 NSIS packaging (release/PrismTeX-S
      - **ON**: single-click PDF element triggers inverse sync (`pdf -> code`).
      - **OFF**: normal PDF text selection/copying works; `Ctrl+Click` still triggers inverse sync.
    - Forward sync (`code -> pdf`): toolbar button, `Ctrl+Shift+J`, or `Alt+Click` on a code line.
-   - Every sync jump animates the enhanced cross-pane `SyncBeamOverlay` (Bezier light arc, traveling photon pulse, dual-ring endpoint ripples) and destination highlights (`.cm-synctex-flash` / `.synctex-highlight-rect`).
+   - Every sync jump animates the enhanced cross-pane `SyncBeamOverlay` (Bezier light arc, traveling photon pulse, dual-ring endpoint ripples) and destination highlights (`.cm-synctex-flash` / `.cm-synctex-block-*` in CodeMirror and `.synctex-highlight-rect` / `.synctex-highlight-block` in PDF).
+   - **Two-Column Spatial Index & Whole-Block Selection**: `electron/synctex.ts` detects per-page two-column gutters and builds a column-partitioned 24pt Y-band spatial index (`~0.01ms/query`) with strict column affinity (preventing cross-gutter mis-jumps while preserving `figure*`/`table*` spans). `electron/latexBlocks.ts` unifies `figure`/`table`/`tabular`/`longtable`/`tikzpicture`/`algorithm` and standalone `\includegraphics` blocks so clicking anywhere on a figure or table frames the entire float on the PDF (no 60pt height truncation) and jumps to & highlights the entire multi-line code block in the editor; `electron/compiler.ts` lazily loads `.synctex.gz` from disk on `syncCache` miss.
 4. **Editor Readability, Indent Guides & Seamless Math Preview**:
    - CodeMirror 6 with offline-bundled `JetBrains Mono` (ligatures toggleable) and CJK font fallback stack.
    - True leading-whitespace indent guides (`indentGuidesExtension.ts`) — never draw guides on prose or soft-wrapped lines.

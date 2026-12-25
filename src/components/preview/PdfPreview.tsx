@@ -14,7 +14,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { CompileUiPhase, SyncTexRect } from '../../../shared/types';
+import type { CompileUiPhase, SyncBlockKind, SyncTexRect } from '../../../shared/types';
 import { BorderBeam } from '../glass/BorderBeam';
 import { GlassButton } from '../glass/GlassButton';
 
@@ -22,7 +22,9 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 export interface PdfPreviewHandle {
   scrollToRects: (rects: SyncTexRect[]) => { x: number; y: number } | null;
+  flashRects: (rects: SyncTexRect[]) => void;
   flashRect: (rect: SyncTexRect) => void;
+  clearPendingClick: () => void;
 }
 
 export interface PdfPreviewProps {
@@ -45,7 +47,26 @@ interface PageMeta {
   pageNumber: number;
   widthPt: number;
   heightPt: number;
+  viewBoxX: number;
+  viewBoxY: number;
 }
+
+interface ClickRippleState {
+  page: number;
+  xPt: number;
+  yPt: number;
+  token: number;
+}
+
+function isWholeBlockKind(kind?: SyncBlockKind): kind is Exclude<SyncBlockKind, 'line'> {
+  return kind === 'figure' || kind === 'table' || kind === 'block';
+}
+
+const BLOCK_KIND_LABELS: Record<Exclude<SyncBlockKind, 'line'>, string> = {
+  figure: '图 · Figure',
+  table: '表 · Table',
+  block: '区块 · Block',
+};
 
 /**
  * Per-document offscreen canvas cache populated before swapping pdfDoc,
@@ -93,10 +114,13 @@ interface RenderedPageCanvasProps {
   scale: number;
   widthPt: number;
   heightPt: number;
+  viewBoxX: number;
+  viewBoxY: number;
   syncMode: boolean;
   darkInvert: boolean;
   highlights: SyncTexRect[];
   highlightToken: number;
+  clickRipple: ClickRippleState | null;
   onPageClick: (page: number, xPt: number, yPt: number, clientX: number, clientY: number) => void;
 }
 
@@ -106,10 +130,13 @@ const RenderedPageCanvas = React.memo(function RenderedPageCanvas({
   scale,
   widthPt,
   heightPt,
+  viewBoxX,
+  viewBoxY,
   syncMode,
   darkInvert,
   highlights,
   highlightToken,
+  clickRipple,
   onPageClick,
 }: RenderedPageCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -219,9 +246,15 @@ const RenderedPageCanvas = React.memo(function RenderedPageCanvas({
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     // When syncMode is ON, single click jumps. When OFF, Ctrl+Click (or Cmd+Click) jumps.
     if (!syncMode && !(e.ctrlKey || e.metaKey)) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const xPt = (e.clientX - rect.left) / scale;
-    const yPt = (e.clientY - rect.top) / scale;
+    const targetEl = canvasRef.current ?? e.currentTarget;
+    const canvasRect = targetEl.getBoundingClientRect();
+    if (canvasRect.width <= 0 || canvasRect.height <= 0) return;
+
+    const localX = Math.min(Math.max(0, e.clientX - canvasRect.left), canvasRect.width);
+    const localY = Math.min(Math.max(0, e.clientY - canvasRect.top), canvasRect.height);
+    const xPt = viewBoxX + (localX * widthPt) / canvasRect.width;
+    const yPt = viewBoxY + (localY * heightPt) / canvasRect.height;
+
     e.preventDefault();
     onPageClick(pageNumber, xPt, yPt, e.clientX, e.clientY);
   };
@@ -250,21 +283,100 @@ const RenderedPageCanvas = React.memo(function RenderedPageCanvas({
         className="pdf-text-layer"
         style={{ pointerEvents: syncMode ? 'none' : 'auto' }}
       />
-      {/* SyncTeX highlight pulses */}
+      {/* Immediate subtle click ripple while inverseSync resolves */}
+      {clickRipple && (
+        <div className="pointer-events-none absolute inset-0 z-10">
+          <div
+            key={`ripple-ring-${clickRipple.token}`}
+            className={`synctex-click-ripple ${darkInvert ? 'synctex-click-ripple-dark' : ''}`}
+            style={{
+              left: Math.min(Math.max(0, (clickRipple.xPt - viewBoxX) * scale), cssWidth),
+              top: Math.min(Math.max(0, (clickRipple.yPt - viewBoxY) * scale), cssHeight),
+            }}
+          />
+          <div
+            key={`ripple-dot-${clickRipple.token}`}
+            className={`synctex-click-ripple-core ${darkInvert ? 'synctex-click-ripple-core-dark' : ''}`}
+            style={{
+              left: Math.min(Math.max(0, (clickRipple.xPt - viewBoxX) * scale), cssWidth),
+              top: Math.min(Math.max(0, (clickRipple.yPt - viewBoxY) * scale), cssHeight),
+            }}
+          />
+        </div>
+      )}
+      {/* SyncTeX highlight pulses (line highlights vs whole-object block frames) */}
       {highlights.length > 0 && (
         <div className="pointer-events-none absolute inset-0 z-10">
-          {highlights.map((r, i) => (
-            <div
-              key={`${highlightToken}-${i}`}
-              className="synctex-highlight-rect absolute rounded-[5px] border-2 border-sky-500 bg-sky-400/30"
-              style={{
-                left: Math.max(0, r.x * scale - 4),
-                top: Math.max(0, r.y * scale - 3),
-                width: Math.max(12, r.width * scale + 8),
-                height: Math.max(14, r.height * scale + 6),
-              }}
-            />
-          ))}
+          {highlights.map((r, i) => {
+            const relX = Math.max(0, r.x - viewBoxX);
+            const relY = Math.max(0, r.y - viewBoxY);
+
+            if (isWholeBlockKind(r.kind)) {
+              const padX = 6;
+              const padY = 5;
+              const left = Math.max(2, relX * scale - padX);
+              const top = Math.max(2, relY * scale - padY);
+              const maxW = Math.max(16, cssWidth - left - 2);
+              const maxH = Math.max(16, cssHeight - top - 2);
+              const width = Math.min(maxW, Math.max(28, r.width * scale + padX * 2));
+              const height = Math.min(maxH, Math.max(24, r.height * scale + padY * 2));
+              const badgeInside = top < 26;
+              const badgeRightAligned = left + 112 > cssWidth;
+
+              return (
+                <div
+                  key={`${highlightToken}-${i}`}
+                  data-sync-kind={r.kind}
+                  className={`synctex-highlight-block absolute ${
+                    darkInvert ? 'synctex-highlight-block-dark' : ''
+                  }`}
+                  style={{ left, top, width, height }}
+                >
+                  <span className="synctex-corner synctex-corner-tl" />
+                  <span className="synctex-corner synctex-corner-tr" />
+                  <span className="synctex-corner synctex-corner-bl" />
+                  <span className="synctex-corner synctex-corner-br" />
+                  <span
+                    className="synctex-block-badge"
+                    style={{
+                      top: badgeInside ? 6 : -23,
+                      ...(badgeRightAligned
+                        ? { right: badgeInside ? 7 : 0 }
+                        : { left: badgeInside ? 7 : 0 }),
+                    }}
+                  >
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{
+                        backgroundColor:
+                          r.kind === 'table'
+                            ? darkInvert
+                              ? '#c7d2fe'
+                              : '#a5b4fc'
+                            : '#7dd3fc',
+                      }}
+                    />
+                    {BLOCK_KIND_LABELS[r.kind]}
+                  </span>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={`${highlightToken}-${i}`}
+                className={`synctex-highlight-rect absolute rounded-[5px] ${
+                  darkInvert ? 'synctex-highlight-rect-dark' : ''
+                }`}
+                style={{
+                  left: Math.max(0, relX * scale - 4),
+                  top: Math.max(0, relY * scale - 3),
+                  width: Math.max(12, r.width * scale + 8),
+                  height: Math.max(14, r.height * scale + 6),
+                }}
+              />
+            );
+          })}
         </div>
       )}
     </div>
@@ -296,8 +408,12 @@ export const PdfPreview = React.forwardRef<PdfPreviewHandle, PdfPreviewProps>(
     const [currentPage, setCurrentPage] = useState(1);
     const [highlights, setHighlights] = useState<SyncTexRect[]>([]);
     const [highlightToken, setHighlightToken] = useState(0);
+    const [clickRipple, setClickRipple] = useState<ClickRippleState | null>(null);
 
     const highlightTimerRef = useRef<number | null>(null);
+    const clickRippleTimerRef = useRef<number | null>(null);
+    const clickRippleTokenRef = useRef(0);
+    const pendingScrollRectsRef = useRef<SyncTexRect[] | null>(null);
     const docRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
     const activeLoadingTaskRef = useRef<pdfjsLib.PDFDocumentLoadingTask | null>(null);
     const loadSeqRef = useRef(0);
@@ -409,7 +525,14 @@ export const PdfPreview = React.forwardRef<PdfPreviewHandle, PdfPreviewProps>(
           for (let i = 1; i <= nextDoc.numPages; i++) {
             const p = await nextDoc.getPage(i);
             const vp = p.getViewport({ scale: 1 });
-            meta.push({ pageNumber: i, widthPt: vp.width, heightPt: vp.height });
+            const vb = Array.isArray(vp.viewBox) && vp.viewBox.length >= 4 ? vp.viewBox : null;
+            meta.push({
+              pageNumber: i,
+              widthPt: vp.width,
+              heightPt: vp.height,
+              viewBoxX: vb && Number.isFinite(vb[0]) ? vb[0] : 0,
+              viewBoxY: vb && Number.isFinite(vb[1]) ? vb[1] : 0,
+            });
           }
           if (isStale()) {
             nextDoc.destroy().catch(() => {});
@@ -484,6 +607,7 @@ export const PdfPreview = React.forwardRef<PdfPreviewHandle, PdfPreviewProps>(
     useEffect(() => {
       return () => {
         if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+        if (clickRippleTimerRef.current) window.clearTimeout(clickRippleTimerRef.current);
         if (activeLoadingTaskRef.current) {
           try {
             activeLoadingTaskRef.current.destroy();
@@ -522,63 +646,199 @@ export const PdfPreview = React.forwardRef<PdfPreviewHandle, PdfPreviewProps>(
       setScale((s) => Math.min(2.6, Math.max(0.4, Number((s + delta).toFixed(2)))));
     }, []);
 
-    const triggerHighlights = useCallback((rects: SyncTexRect[]) => {
-      setHighlights(rects);
-      setHighlightToken((t) => t + 1);
-
-      if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
-      highlightTimerRef.current = window.setTimeout(() => setHighlights([]), 2900);
+    const clearClickRipple = useCallback(() => {
+      if (clickRippleTimerRef.current) {
+        window.clearTimeout(clickRippleTimerRef.current);
+        clickRippleTimerRef.current = null;
+      }
+      setClickRipple(null);
     }, []);
+
+    const triggerHighlights = useCallback(
+      (rects: SyncTexRect[]) => {
+        clearClickRipple();
+        setHighlights(rects);
+        setHighlightToken((t) => t + 1);
+
+        const hasBlock = rects.some((r) => isWholeBlockKind(r.kind));
+        const durationMs = hasBlock ? 3300 : 2900;
+        if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+        highlightTimerRef.current = window.setTimeout(() => setHighlights([]), durationMs);
+      },
+      [clearClickRipple]
+    );
+
+    const scrollToRectsNow = useCallback(
+      (rects: SyncTexRect[]): { x: number; y: number } | null => {
+        const container = scrollRef.current;
+        if (!rects || rects.length === 0 || !container) return null;
+
+        const targetPage = rects[0].page;
+        const pageRects = rects.filter((r) => r.page === targetPage);
+        const targetRects = pageRects.length > 0 ? pageRects : [rects[0]];
+
+        const pageEl = container.querySelector<HTMLElement>(`[data-pdf-page="${targetPage}"]`);
+        if (!pageEl) {
+          // PDF may still be mounting/loading (e.g. just switched out of editor-only mode)
+          pendingScrollRectsRef.current = rects;
+          triggerHighlights(rects);
+          return null;
+        }
+
+        pendingScrollRectsRef.current = null;
+        triggerHighlights(rects);
+
+        const meta = pagesRef.current.find((m) => m.pageNumber === targetPage);
+        const viewBoxX = meta?.viewBoxX ?? 0;
+        const viewBoxY = meta?.viewBoxY ?? 0;
+
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const r of targetRects) {
+          const rx = Math.max(0, r.x - viewBoxX);
+          const ry = Math.max(0, r.y - viewBoxY);
+          const rw = Math.max(1, r.width);
+          const rh = Math.max(1, r.height);
+          if (rx < minX) minX = rx;
+          if (ry < minY) minY = ry;
+          if (rx + rw > maxX) maxX = rx + rw;
+          if (ry + rh > maxY) maxY = ry + rh;
+        }
+
+        const canvasEl = pageEl.querySelector('canvas') ?? pageEl;
+        const cRect = container.getBoundingClientRect();
+        const pRect = canvasEl.getBoundingClientRect();
+        const pxPerPtX =
+          meta && meta.widthPt > 0 && pRect.width > 0 ? pRect.width / meta.widthPt : scaleRef.current;
+        const pxPerPtY =
+          meta && meta.heightPt > 0 && pRect.height > 0
+            ? pRect.height / meta.heightPt
+            : scaleRef.current;
+
+        const pageTopInScroll = pRect.top - cRect.top + container.scrollTop;
+        const pageLeftInScroll = pRect.left - cRect.left + container.scrollLeft;
+
+        const boxTop = pageTopInScroll + minY * pxPerPtY;
+        const boxHeight = Math.max(10, (maxY - minY) * pxPerPtY);
+        const boxLeft = pageLeftInScroll + minX * pxPerPtX;
+        const boxWidth = Math.max(10, (maxX - minX) * pxPerPtX);
+
+        const viewH = container.clientHeight;
+        const viewW = container.clientWidth;
+        const maxScrollTop = Math.max(0, container.scrollHeight - viewH);
+        const maxScrollLeft = Math.max(0, container.scrollWidth - viewW);
+        const hasBlock = targetRects.some((r) => isWholeBlockKind(r.kind));
+
+        // Vertical scroll: tall blocks (>70% viewport) align near top (+32px); others center cleanly
+        let targetScrollTop: number;
+        if (boxHeight > viewH * 0.7) {
+          targetScrollTop = Math.min(maxScrollTop, Math.max(0, boxTop - 32));
+        } else {
+          const verticalAnchorRatio = hasBlock ? 0.5 : 0.42;
+          targetScrollTop = Math.min(
+            maxScrollTop,
+            Math.max(0, boxTop + boxHeight * 0.5 - viewH * verticalAnchorRatio)
+          );
+        }
+
+        // Horizontal scroll: only pan if zoomed in and target is outside comfortable visible band
+        let targetScrollLeft = container.scrollLeft;
+        if (maxScrollLeft > 0) {
+          const alreadyVisibleX =
+            boxLeft >= container.scrollLeft + 24 &&
+            boxLeft + boxWidth <= container.scrollLeft + viewW - 24;
+          if (!alreadyVisibleX) {
+            if (boxWidth > viewW * 0.85) {
+              targetScrollLeft = Math.min(maxScrollLeft, Math.max(0, boxLeft - 24));
+            } else {
+              targetScrollLeft = Math.min(
+                maxScrollLeft,
+                Math.max(0, boxLeft + boxWidth * 0.5 - viewW * 0.5)
+              );
+            }
+          }
+        }
+
+        container.scrollTo({
+          top: targetScrollTop,
+          left: targetScrollLeft,
+          behavior: 'smooth',
+        });
+
+        // Compute accurate SyncBeamOverlay anchor at the visible union center clamped to viewport
+        const relTop = boxTop - targetScrollTop;
+        const relBottom = boxTop + boxHeight - targetScrollTop;
+        const visTop = Math.max(24, relTop);
+        const visBottom = Math.min(Math.max(24, viewH - 24), relBottom);
+        const finalYInContainer =
+          visBottom >= visTop
+            ? (visTop + visBottom) * 0.5
+            : Math.min(Math.max(relTop + boxHeight * 0.5, 24), Math.max(24, viewH - 24));
+
+        const relLeft = boxLeft - targetScrollLeft;
+        const relRight = boxLeft + boxWidth - targetScrollLeft;
+        const visLeft = Math.max(24, relLeft);
+        const visRight = Math.min(Math.max(24, viewW - 24), relRight);
+        const finalXInContainer =
+          visRight >= visLeft
+            ? (visLeft + visRight) * 0.5
+            : Math.min(Math.max(relLeft + boxWidth * 0.5, 24), Math.max(24, viewW - 24));
+
+        return {
+          x: cRect.left + finalXInContainer,
+          y: cRect.top + finalYInContainer,
+        };
+      },
+      [triggerHighlights]
+    );
+
+    // Flush any deferred scrollToRects once pages finish mounting after layout switch
+    useEffect(() => {
+      if (pages.length === 0 || !pendingScrollRectsRef.current) return;
+      const queued = pendingScrollRectsRef.current;
+      pendingScrollRectsRef.current = null;
+      requestAnimationFrame(() => {
+        scrollToRectsNow(queued);
+      });
+    }, [pages, scrollToRectsNow]);
 
     useImperativeHandle(
       ref,
       () => ({
         scrollToRects(rects: SyncTexRect[]) {
-          if (!rects || rects.length === 0 || !scrollRef.current) return null;
-          const first = rects[0];
+          return scrollToRectsNow(rects);
+        },
+        flashRects(rects: SyncTexRect[]) {
+          if (!rects || rects.length === 0) return;
           triggerHighlights(rects);
-
-          const pageEl = scrollRef.current.querySelector<HTMLElement>(`[data-pdf-page="${first.page}"]`);
-          if (!pageEl) return null;
-
-          const targetOffsetTop = pageEl.offsetTop + first.y * scaleRef.current;
-          const targetScroll = Math.max(0, targetOffsetTop - scrollRef.current.clientHeight * 0.35);
-          scrollRef.current.scrollTo({ top: targetScroll, behavior: 'smooth' });
-
-          // Predict final viewport coordinates for the SyncTeX light beam
-          const cRect = scrollRef.current.getBoundingClientRect();
-          const pRect = pageEl.getBoundingClientRect();
-          const s = scaleRef.current;
-          const x = pRect.left + (first.x + first.width * 0.5) * s;
-          const finalYInContainer = Math.min(
-            Math.max(targetOffsetTop - targetScroll + first.height * 0.5 * s, 24),
-            scrollRef.current.clientHeight - 24
-          );
-          return { x, y: cRect.top + finalYInContainer };
         },
         flashRect(rect: SyncTexRect) {
           if (!rect) return;
           triggerHighlights([rect]);
         },
+        clearPendingClick() {
+          clearClickRipple();
+        },
       }),
-      [triggerHighlights]
+      [clearClickRipple, scrollToRectsNow, triggerHighlights]
     );
 
     const handlePageClick = useCallback(
       (page: number, xPt: number, yPt: number, clientX: number, clientY: number) => {
-        // Trigger immediate tactile highlight pulse right on the clicked PDF element
-        triggerHighlights([
-          {
-            page,
-            x: Math.max(0, xPt - 22),
-            y: Math.max(0, yPt - 8),
-            width: 44,
-            height: 16,
-          },
-        ]);
+        // Show subtle click ripple at click point while inverseSync IPC resolves (no fake box!)
+        const token = ++clickRippleTokenRef.current;
+        setClickRipple({ page, xPt, yPt, token });
+        if (clickRippleTimerRef.current) window.clearTimeout(clickRippleTimerRef.current);
+        clickRippleTimerRef.current = window.setTimeout(() => {
+          setClickRipple((cur) => (cur?.token === token ? null : cur));
+          clickRippleTimerRef.current = null;
+        }, 850);
+
         onInverseSync(page, xPt, yPt, { x: clientX, y: clientY });
       },
-      [onInverseSync, triggerHighlights]
+      [onInverseSync]
     );
 
     const hasRenderedPdf = Boolean(pdfDoc && pages.length > 0);
@@ -792,10 +1052,13 @@ export const PdfPreview = React.forwardRef<PdfPreviewHandle, PdfPreviewProps>(
                   scale={scale}
                   widthPt={meta.widthPt}
                   heightPt={meta.heightPt}
+                  viewBoxX={meta.viewBoxX}
+                  viewBoxY={meta.viewBoxY}
                   syncMode={syncMode}
                   darkInvert={darkInvert}
                   highlights={highlights.filter((r) => r.page === meta.pageNumber)}
                   highlightToken={highlightToken}
+                  clickRipple={clickRipple?.page === meta.pageNumber ? clickRipple : null}
                   onPageClick={handlePageClick}
                 />
               ))}

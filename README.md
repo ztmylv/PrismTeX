@@ -1,5 +1,7 @@
 # PrismTeX
 
+> **[Live Showcase Website](https://ztmylv.github.io/PrismTeX/)** · **[Download Latest Release (Windows x64)](https://github.com/ztmylv/PrismTeX/releases/latest)**
+
 PrismTeX is a standalone desktop LaTeX editor and real-time PDF previewer built with Electron, React, TypeScript, CodeMirror 6, and PDF.js. Its interface follows a calm, Apple macOS Tahoe and visionOS inspired **Liquid Glass** spatial hierarchy: floating chrome uses physically inspired rim refraction and directional Fresnel highlights, while code and PDF reading surfaces remain optically flat and razor-sharp.
 
 ---
@@ -10,10 +12,12 @@ PrismTeX is a standalone desktop LaTeX editor and real-time PDF previewer built 
 - **Zero-Flash PDF Preview**: Powered by `pdfjs-dist` (legacy Chromium-compatible worker bundle) with continuous high-DPI canvas rendering, selectable text layer, zoom controls, and Dark Mode Smart Invert. Recompilations keep the previous PDF visible until the new document finishes rendering while preserving scroll position and zoom.
 - **7-State Compile Lifecycle & Auto-Shrinking Status Island**: Tracks `uncompiled`, `compiling`, `loading-pdf`, `success`, `warning`, `compile-error`, and `pdf-load-error` with race-safe run IDs so stale compilation results never overwrite newer output. Settled states (`success`, `warning`, `uncompiled`) smoothly auto-collapse into a compact circular Liquid Glass orb (`30×30px`) with a centered status dot after 3.2s and expand back to the full pill on hover or focus without shifting neighboring controls; active/error states stay expanded.
 - **Ignore Yellow Warnings (`ignoreWarnings` / `忽略黄色警告`)**: Toggleable in Display Settings -> Editor to suppress non-fatal compile warning alerts in the status island and inline editor squiggles while keeping errors prominent and retaining all raw logs/warnings in Diagnostics (``Ctrl+` ``).
-- **Pure TypeScript Bidirectional SyncTeX**: Parses `.synctex.gz` and `.synctex` directly in `electron/synctex.ts` without requiring an external `synctex` binary.
-  - **Forward Sync (Code -> PDF)**: Trigger via toolbar button, `Ctrl+Shift+J`, or `Alt+Click` on any line.
-  - **Inverse Sync (PDF -> Code)**: Single-click any PDF element when **Sync Mode** is enabled, or `Ctrl+Click` when Sync Mode is off (allowing normal text selection and copying).
-  - **Optical Sync Feedback**: Animates a cross-pane luminous Bezier arc with traveling pulse and dual-ring endpoint ripples (`SyncBeamOverlay`), paired with enhanced source-line flash (`.cm-synctex-flash`) and PDF bounding-box highlight (`.synctex-highlight-rect`) animations.
+- **Pure TypeScript Bidirectional SyncTeX (Two-Column & Whole-Block Ready)**: Parses `.synctex.gz` and `.synctex` directly in `electron/synctex.ts` + `electron/latexBlocks.ts` without requiring an external `synctex` binary, with lazy disk-cache reload when `syncCache` is cold.
+  - **Two-Column Spatial Indexing**: Automatically detects single- vs two-column layouts and gutters, building a column-partitioned 24pt Y-band spatial index (`~0.01ms/query`) with strict column affinity and anisotropic fallback to eliminate cross-column mis-jumps while supporting full-width `figure*` / `table*` floats.
+  - **Unified Whole-Block Figure & Table Selection**: Comment- and `verbatim`-aware LaTeX block parsing unifies `figure`, `figure*`, `table`, `table*`, `tabular*`, `longtable`, `tikzpicture`, `algorithm`, and standalone `\includegraphics` blocks (lifting nested captions/rules/images to their outermost container). Clicking anywhere inside a figure or table frames the entire object on the PDF (corner brackets + pill badge) and jumps to & highlights the entire multi-line code block in CodeMirror.
+  - **Forward Sync (Code -> PDF)**: Trigger via toolbar button, `Ctrl+Shift+J`, or `Alt+Click` on any line (clicking inside a figure/table block frames the entire float on the PDF).
+  - **Inverse Sync (PDF -> Code)**: Single-click any PDF element when **Sync Mode** is enabled, or `Ctrl+Click` when Sync Mode is off (allowing normal text selection and copying), using `<canvas>` bounding-rect and `viewBox`-accurate coordinate mapping.
+  - **Optical Sync Feedback**: Animates a cross-pane luminous Bezier arc with traveling pulse and dual-ring endpoint ripples (`SyncBeamOverlay`), paired with single-line or multi-line block highlight animations (`.cm-synctex-flash` / `.cm-synctex-block-*`) and PDF bounding-box framing (`.synctex-highlight-rect` / `.synctex-highlight-block`).
 
 ### Liquid Glass Optical Refraction & 3-Layer Surface System
 - **Layer 1 (Ambient Canvas)**: Customizable background supporting WebGL GLSL fluid aurora (`aurora`), static multi-stop ambient gradient (`gradient`), or clean solid fill (`solid`).
@@ -74,8 +78,9 @@ shared/
 electron/                       # Bundled to dist-electron/*.cjs via esbuild
   main.ts                       # Frameless BrowserWindow & IPC handler registration
   preload.ts                    # Typed window.prismtex contextBridge API
-  compiler.ts                   # Engine detection, managed Tectonic installer, compile runner, SyncTeX cache
-  synctex.ts                    # Pure TypeScript .synctex.gz / .synctex parser (forward & inverse sync)
+  compiler.ts                   # Engine detection, managed Tectonic installer, compile runner, SyncTeX cache + lazy disk reload
+  synctex.ts                    # Pure TypeScript .synctex.gz / .synctex parser, two-column spatial index & unified block bounds
+  latexBlocks.ts                # Comment/verbatim-aware LaTeX figure/table/graphic structural block parser (mtime+size cached)
   logParser.ts                  # Structured diagnostic parser for Tectonic & classic TeX engines
   fsManager.ts                  # Workspace management, dialogs, templates, PDF export, settings persistence
   projectManager.ts             # Glass Archive project registry (projects.json atomic persistence, session restore, getProjectPreview, safe remove/relocate)
@@ -134,6 +139,11 @@ scripts/
 build/
   icon.png                      # Master application icon source
   icon.ico                      # Multi-resolution Windows app & NSIS installer icon
+
+docs/
+  index.html                    # Interactive Liquid Glass GitHub Pages showcase website (live SyncTeX demo & 8 presets)
+  styles.css                    # Showcase Liquid Glass stylesheet matching desktop optical tokens
+  app.js                        # Interactive workbench demo, 8-preset switcher, CN/EN i18n & live GitHub Releases binding
 
 electron-builder.yml            # Windows NSIS x64 packaging & GitHub Releases publish config
 .github/workflows/release.yml   # Tag-triggered (v*.*.*) GitHub Actions Windows release pipeline

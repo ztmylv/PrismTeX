@@ -134,7 +134,7 @@ export function App() {
     }
   }, []);
 
-  const showProjectNotice = useCallback((msg: string) => {
+  const showProjectNotice = useCallback((msg: string, durationMs = 6000) => {
     setProjectNotice(msg);
     if (projectNoticeTimerRef.current) {
       window.clearTimeout(projectNoticeTimerRef.current);
@@ -142,7 +142,7 @@ export function App() {
     projectNoticeTimerRef.current = window.setTimeout(() => {
       setProjectNotice(null);
       projectNoticeTimerRef.current = null;
-    }, 6000);
+    }, durationMs);
   }, []);
 
   const flushDirtyBuffers = useCallback(async () => {
@@ -656,26 +656,56 @@ export function App() {
   const handleInverseSync = useCallback(
     async (page: number, xPt: number, yPt: number, clickCoords: { x: number; y: number }) => {
       const ws = workspaceRef.current;
-      if (!ws) return;
-      const res = await window.prismtex.synctex.inverse(ws.rootPath, page, xPt, yPt);
-      if (!res) return;
+      if (!ws) {
+        previewRef.current?.clearPendingClick?.();
+        return;
+      }
 
-      previewRef.current?.flashRect?.(res.rect);
+      let res;
+      try {
+        res = await window.prismtex.synctex.inverse(ws.rootPath, page, xPt, yPt);
+      } catch {
+        previewRef.current?.clearPendingClick?.();
+        return;
+      }
+
+      if (!res) {
+        previewRef.current?.clearPendingClick?.();
+        showProjectNotice('当前点击位置暂无 SyncTeX 源码映射', 2200);
+        return;
+      }
+
+      const highlightRects = res.rects && res.rects.length > 0 ? res.rects : [res.rect];
+      previewRef.current?.flashRects?.(highlightRects);
+
+      const startLine = res.blockRange?.startLine ?? res.line;
+      const endLine = res.blockRange?.endLine ?? res.endLine;
+      const blockKind = res.blockRange?.kind ?? res.rect?.kind;
+      const wasPreviewOnly = layoutMode === 'preview';
+      if (wasPreviewOnly) {
+        setLayoutMode('split');
+      }
+
+      const jumpAndBeam = () => {
+        const target =
+          editorRef.current?.jumpToLine(startLine, res.column, endLine, blockKind) ?? null;
+        fireBeam(clickCoords, target, 'pdf-to-code');
+      };
 
       if (res.file.toLowerCase() !== activeFileRef.current.toLowerCase()) {
         await openWorkspaceFile(res.file);
         requestAnimationFrame(() => {
-          setTimeout(() => {
-            const target = editorRef.current?.jumpToLine(res.line, res.column) ?? null;
-            fireBeam(clickCoords, target, 'pdf-to-code');
-          }, 80);
+          setTimeout(jumpAndBeam, 80);
+        });
+      } else if (wasPreviewOnly) {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(jumpAndBeam);
         });
       } else {
-        const target = editorRef.current?.jumpToLine(res.line, res.column) ?? null;
-        fireBeam(clickCoords, target, 'pdf-to-code');
+        jumpAndBeam();
       }
     },
-    [fireBeam, openWorkspaceFile]
+    [fireBeam, layoutMode, openWorkspaceFile, showProjectNotice]
   );
 
   // Forward sync: Code -> PDF
@@ -689,15 +719,43 @@ export function App() {
       const line = lineArg ?? cursorInfo?.line ?? 1;
       const fromCoords = fromCoordsArg ?? cursorInfo?.coords ?? null;
 
-      if (layoutMode === 'editor') setLayoutMode('split');
+      const wasEditorOnly = layoutMode === 'editor';
+      if (wasEditorOnly) setLayoutMode('split');
 
-      const res = await window.prismtex.synctex.forward(ws.rootPath, f, line);
-      if (!res || res.rects.length === 0) return;
+      let res;
+      try {
+        res = await window.prismtex.synctex.forward(ws.rootPath, f, line);
+      } catch {
+        return;
+      }
+      if (!res || res.rects.length === 0) {
+        showProjectNotice('当前源码行暂无 SyncTeX PDF 映射（请先编译最新文档）', 2400);
+        return;
+      }
 
-      const toCoords = previewRef.current?.scrollToRects(res.rects) ?? null;
-      fireBeam(fromCoords, toCoords, 'code-to-pdf');
+      // If cursor is inside a structural block (figure/table/block), also frame it subtly in the editor
+      if (res.blockRange && res.blockRange.endLine >= res.blockRange.startLine) {
+        editorRef.current?.flashLineRange(
+          res.blockRange.startLine,
+          res.blockRange.endLine,
+          res.blockRange.kind
+        );
+      }
+
+      const scrollAndBeam = () => {
+        const toCoords = previewRef.current?.scrollToRects(res.rects) ?? null;
+        fireBeam(fromCoords, toCoords, 'code-to-pdf');
+      };
+
+      if (wasEditorOnly) {
+        requestAnimationFrame(() => {
+          scrollAndBeam();
+        });
+      } else {
+        scrollAndBeam();
+      }
     },
-    [fireBeam, layoutMode]
+    [fireBeam, layoutMode, showProjectNotice]
   );
 
   const handleJumpToDiagnostic = useCallback(

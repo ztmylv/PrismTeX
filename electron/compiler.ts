@@ -40,10 +40,97 @@ export function getManagedTectonicPath(): string {
   return path.join(getManagedBinDir(), exe);
 }
 
-const syncCache = new Map<string, SyncTexIndex>();
+interface CachedSyncIndex {
+  index: SyncTexIndex;
+  synctexPath: string;
+  mtimeMs: number;
+}
+
+const syncCache = new Map<string, CachedSyncIndex>();
 const activeProcesses = new Map<string, ChildProcess>();
 const activeProcessExits = new Map<string, Promise<void>>();
 const latestCompileSeq = new Map<string, number>();
+
+export function clearSyncCache(projectRoot?: string) {
+  if (projectRoot) {
+    syncCache.delete(path.resolve(projectRoot).toLowerCase());
+  } else {
+    syncCache.clear();
+  }
+}
+
+function getBuildDirPath(projectRoot: string): string {
+  const hash = crypto.createHash('sha1').update(path.resolve(projectRoot).toLowerCase()).digest('hex').slice(0, 12);
+  return path.join(os.tmpdir(), 'prismtex-builds', hash);
+}
+
+function findSyncTexFileInDir(dir: string, preferredStem?: string): { filePath: string; mtimeMs: number } | null {
+  if (!dir || !fs.existsSync(dir)) return null;
+
+  if (preferredStem) {
+    for (const ext of ['.synctex.gz', '.synctex']) {
+      const candidate = path.join(dir, `${preferredStem}${ext}`);
+      try {
+        const st = fs.statSync(candidate);
+        if (st.isFile() && st.size > 0) {
+          return { filePath: candidate, mtimeMs: st.mtimeMs };
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  let best: { filePath: string; mtimeMs: number } | null = null;
+  try {
+    for (const entry of fs.readdirSync(dir)) {
+      const lower = entry.toLowerCase();
+      if (!lower.endsWith('.synctex.gz') && !lower.endsWith('.synctex')) continue;
+      const full = path.join(dir, entry);
+      try {
+        const st = fs.statSync(full);
+        if (st.isFile() && st.size > 0 && (!best || st.mtimeMs > best.mtimeMs)) {
+          best = { filePath: full, mtimeMs: st.mtimeMs };
+        }
+      } catch {
+        // ignore
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return best;
+}
+
+function getOrLoadSyncIndex(projectRoot: string, hintFilePath?: string): SyncTexIndex | null {
+  const key = path.resolve(projectRoot).toLowerCase();
+  const cached = syncCache.get(key);
+  if (cached) {
+    return cached.index;
+  }
+
+  const preferredStem = hintFilePath
+    ? path.basename(hintFilePath, path.extname(hintFilePath))
+    : undefined;
+  const buildDir = getBuildDirPath(projectRoot);
+  const found =
+    findSyncTexFileInDir(buildDir, preferredStem) ??
+    findSyncTexFileInDir(path.resolve(projectRoot), preferredStem);
+
+  if (!found) return null;
+
+  try {
+    const idx = SyncTexIndex.fromFile(found.filePath, path.resolve(projectRoot));
+    syncCache.set(key, {
+      index: idx,
+      synctexPath: found.filePath,
+      mtimeMs: found.mtimeMs,
+    });
+    return idx;
+  } catch {
+    return null;
+  }
+}
 
 function killActiveProcess(projectKey: string): Promise<void> | undefined {
   const proc = activeProcesses.get(projectKey);
@@ -366,8 +453,7 @@ export function cancelCompile(projectRoot: string) {
 }
 
 export function getBuildDirForProject(projectRoot: string): string {
-  const hash = crypto.createHash('sha1').update(path.resolve(projectRoot).toLowerCase()).digest('hex').slice(0, 12);
-  const dir = path.join(os.tmpdir(), 'prismtex-builds', hash);
+  const dir = getBuildDirPath(projectRoot);
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -600,8 +686,13 @@ export async function compileLatex(
   if (foundSyncTex && shouldReturnPdf && !isStale()) {
     try {
       const idx = SyncTexIndex.fromFile(foundSyncTex, workDir);
+      const stMtime = fs.statSync(foundSyncTex).mtimeMs;
       if (!isStale()) {
-        syncCache.set(projectKey, idx);
+        syncCache.set(projectKey, {
+          index: idx,
+          synctexPath: foundSyncTex,
+          mtimeMs: stMtime,
+        });
         hasSyncTex = true;
       }
     } catch {
@@ -628,15 +719,13 @@ export async function compileLatex(
 }
 
 export function forwardSyncQuery(projectRoot: string, filePath: string, line: number): ForwardSyncResult | null {
-  const key = path.resolve(projectRoot).toLowerCase();
-  const idx = syncCache.get(key);
+  const idx = getOrLoadSyncIndex(projectRoot, filePath);
   if (!idx) return null;
   return idx.forwardSync(filePath, line);
 }
 
 export function inverseSyncQuery(projectRoot: string, page: number, xPt: number, yPt: number): InverseSyncResult | null {
-  const key = path.resolve(projectRoot).toLowerCase();
-  const idx = syncCache.get(key);
+  const idx = getOrLoadSyncIndex(projectRoot);
   if (!idx) return null;
   return idx.inverseSync(page, xPt, yPt);
 }

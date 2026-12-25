@@ -48,6 +48,15 @@ export interface CompileResult {
   errorMessage?: string;
 }
 
+export type SyncBlockKind = 'line' | 'figure' | 'table' | 'block';
+
+export interface SyncBlockRange {
+  startLine: number;
+  endLine: number;
+  kind: Exclude<SyncBlockKind, 'line'>;
+  envName: string;
+}
+
 export interface SyncTexRect {
   page: number;
   /** Left offset in PDF points (72 DPI), top-left origin */
@@ -56,6 +65,8 @@ export interface SyncTexRect {
   y: number;
   width: number;
   height: number;
+  /** Semantic highlight target kind; omitted or 'line' for standard text lines */
+  kind?: SyncBlockKind;
 }
 
 export interface ForwardSyncResult {
@@ -63,6 +74,8 @@ export interface ForwardSyncResult {
   rects: SyncTexRect[];
   file: string;
   line: number;
+  /** Present when the cursor line is inside a unified structural block (figure/table/algorithm/etc.) */
+  blockRange?: SyncBlockRange;
 }
 
 export interface InverseSyncResult {
@@ -70,6 +83,12 @@ export interface InverseSyncResult {
   line: number;
   column: number;
   rect: SyncTexRect;
+  /** Inclusive end line when the clicked PDF element maps to a multi-line structural block */
+  endLine?: number;
+  /** Present when the clicked PDF element maps to a unified structural block */
+  blockRange?: SyncBlockRange;
+  /** Highlight rects for the matched target (typically `[rect]`, or multiple rects if split) */
+  rects?: SyncTexRect[];
 }
 
 export interface FileNode {

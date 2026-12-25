@@ -46,11 +46,17 @@
   --segmented-track-bg: rgba(0, 0, 0, 0.24);
   --segmented-thumb-bg: rgba(255, 255, 255, 0.14);
 
-  /* SyncTeX target line highlight tokens */
+  /* SyncTeX target line & whole-block highlight tokens */
   --synctex-line-peak: rgba(14, 165, 233, 0.34);
   --synctex-line-dip: rgba(14, 165, 233, 0.20);
   --synctex-line-hold: rgba(14, 165, 233, 0.26);
   --synctex-line-glow: rgba(14, 165, 233, 0.28);
+  --synctex-block-bg-peak: rgba(14, 165, 233, 0.22);
+  --synctex-block-bg-dip: rgba(14, 165, 233, 0.12);
+  --synctex-block-bg-hold: rgba(14, 165, 233, 0.15);
+  --synctex-block-border: rgba(56, 189, 248, 0.62);
+  --synctex-block-rail: #38bdf8;
+  --synctex-block-glow: rgba(14, 165, 233, 0.22);
 
   /* Crisp hairline borders & Fresnel directional rim tokens */
   --glass-border: rgba(255, 255, 255, 0.11);
@@ -120,11 +126,17 @@
   --segmented-track-bg: rgba(15, 23, 42, 0.065);
   --segmented-thumb-bg: rgba(255, 255, 255, 0.96);
 
-  /* SyncTeX target line highlight tokens (light theme) */
+  /* SyncTeX target line & whole-block highlight tokens (light theme) */
   --synctex-line-peak: rgba(2, 132, 199, 0.22);
   --synctex-line-dip: rgba(2, 132, 199, 0.13);
   --synctex-line-hold: rgba(2, 132, 199, 0.17);
   --synctex-line-glow: rgba(2, 132, 199, 0.22);
+  --synctex-block-bg-peak: rgba(2, 132, 199, 0.16);
+  --synctex-block-bg-dip: rgba(2, 132, 199, 0.085);
+  --synctex-block-bg-hold: rgba(2, 132, 199, 0.11);
+  --synctex-block-border: rgba(2, 132, 199, 0.56);
+  --synctex-block-rail: #0284c7;
+  --synctex-block-glow: rgba(2, 132, 199, 0.16);
 
   --glass-border: rgba(15, 23, 42, 0.14);
   --glass-border-strong: rgba(15, 23, 42, 0.22);
@@ -427,8 +439,293 @@ body,
   animation: synctex-pdf-pulse 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+.synctex-highlight-rect-dark {
+  border-color: rgba(56, 189, 248, 0.96);
+  background-color: rgba(56, 189, 248, 0.26);
+}
+
+/* Subtle immediate click ripple on PDF while inverseSync IPC resolves */
+@keyframes synctex-click-ripple-ring {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+  70% {
+    opacity: 0.48;
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.55);
+  }
+}
+
+@keyframes synctex-click-ripple-dot {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.75);
+  }
+  45% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+}
+
+.synctex-click-ripple {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  border: 1.75px solid rgba(2, 132, 199, 0.92);
+  background: rgba(14, 165, 233, 0.14);
+  box-shadow: 0 0 12px rgba(14, 165, 233, 0.35);
+  animation: synctex-click-ripple-ring 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.synctex-click-ripple-dark {
+  border-color: rgba(125, 211, 252, 0.95);
+  background: rgba(56, 189, 248, 0.18);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.42);
+}
+
+.synctex-click-ripple-core {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #0284c7;
+  box-shadow: 0 0 8px rgba(14, 165, 233, 0.7);
+  animation: synctex-click-ripple-dot 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.synctex-click-ripple-dark .synctex-click-ripple-core,
+.synctex-click-ripple-core-dark {
+  background: #7dd3fc;
+  box-shadow: 0 0 10px rgba(125, 211, 252, 0.85);
+}
+
+/* SyncTeX whole-object selection frame on PDF (figure / table / structural block) */
+@keyframes synctex-pdf-block-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.985);
+    background-color: var(--synctex-pdf-block-bg-peak, rgba(14, 165, 233, 0.14));
+    border-color: var(--synctex-pdf-block-border, rgba(2, 132, 199, 0.94));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.42),
+      0 0 0 0 var(--synctex-pdf-block-halo, rgba(14, 165, 233, 0.36)),
+      0 0 22px var(--synctex-pdf-block-glow, rgba(14, 165, 233, 0.34));
+  }
+  10% {
+    opacity: 1;
+    transform: scale(1.006);
+    background-color: var(--synctex-pdf-block-bg-peak, rgba(14, 165, 233, 0.13));
+    border-color: var(--synctex-pdf-block-border, rgba(2, 132, 199, 0.96));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      0 0 0 7px var(--synctex-pdf-block-halo, rgba(14, 165, 233, 0.22)),
+      0 0 28px var(--synctex-pdf-block-glow, rgba(14, 165, 233, 0.34));
+  }
+  22% {
+    opacity: 0.97;
+    transform: scale(1);
+    background-color: var(--synctex-pdf-block-bg-hold, rgba(14, 165, 233, 0.075));
+    border-color: var(--synctex-pdf-block-border, rgba(2, 132, 199, 0.86));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.36),
+      0 0 0 3px var(--synctex-pdf-block-halo, rgba(14, 165, 233, 0.14)),
+      0 0 18px var(--synctex-pdf-block-glow, rgba(14, 165, 233, 0.24));
+  }
+  34% {
+    opacity: 1;
+    transform: scale(1.004);
+    background-color: var(--synctex-pdf-block-bg-peak, rgba(14, 165, 233, 0.12));
+    border-color: var(--synctex-pdf-block-border, rgba(2, 132, 199, 0.95));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.48),
+      0 0 0 7px var(--synctex-pdf-block-halo, rgba(14, 165, 233, 0.22)),
+      0 0 26px var(--synctex-pdf-block-glow, rgba(14, 165, 233, 0.32));
+  }
+  72% {
+    opacity: 0.94;
+    transform: scale(1);
+    background-color: var(--synctex-pdf-block-bg-hold, rgba(14, 165, 233, 0.08));
+    border-color: var(--synctex-pdf-block-border, rgba(2, 132, 199, 0.84));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.3),
+      0 0 0 2px var(--synctex-pdf-block-halo, rgba(14, 165, 233, 0.12)),
+      0 0 14px var(--synctex-pdf-block-glow, rgba(14, 165, 233, 0.2));
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow:
+      inset 0 1px 0 transparent,
+      0 0 0 0 transparent,
+      0 0 0 transparent;
+  }
+}
+
+.synctex-highlight-block {
+  --synctex-pdf-block-bg-peak: rgba(14, 165, 233, 0.13);
+  --synctex-pdf-block-bg-hold: rgba(14, 165, 233, 0.075);
+  --synctex-pdf-block-border: rgba(2, 132, 199, 0.92);
+  --synctex-pdf-block-corner: #0284c7;
+  --synctex-pdf-block-halo: rgba(14, 165, 233, 0.22);
+  --synctex-pdf-block-glow: rgba(14, 165, 233, 0.32);
+  border: 1.75px solid var(--synctex-pdf-block-border);
+  border-radius: 8px;
+  background-color: var(--synctex-pdf-block-bg-peak);
+  animation: synctex-pdf-block-pulse 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.synctex-highlight-block[data-sync-kind="table"] {
+  --synctex-pdf-block-bg-peak: rgba(79, 70, 229, 0.12);
+  --synctex-pdf-block-bg-hold: rgba(79, 70, 229, 0.068);
+  --synctex-pdf-block-border: rgba(79, 70, 229, 0.88);
+  --synctex-pdf-block-corner: #4f46e5;
+  --synctex-pdf-block-halo: rgba(99, 102, 241, 0.22);
+  --synctex-pdf-block-glow: rgba(99, 102, 241, 0.30);
+}
+
+.synctex-highlight-block-dark {
+  --synctex-pdf-block-bg-peak: rgba(56, 189, 248, 0.16);
+  --synctex-pdf-block-bg-hold: rgba(56, 189, 248, 0.095);
+  --synctex-pdf-block-border: rgba(56, 189, 248, 0.94);
+  --synctex-pdf-block-corner: #7dd3fc;
+  --synctex-pdf-block-halo: rgba(56, 189, 248, 0.26);
+  --synctex-pdf-block-glow: rgba(56, 189, 248, 0.38);
+}
+
+.synctex-highlight-block-dark[data-sync-kind="table"] {
+  --synctex-pdf-block-bg-peak: rgba(129, 140, 248, 0.16);
+  --synctex-pdf-block-bg-hold: rgba(129, 140, 248, 0.095);
+  --synctex-pdf-block-border: rgba(165, 180, 252, 0.94);
+  --synctex-pdf-block-corner: #c7d2fe;
+  --synctex-pdf-block-halo: rgba(129, 140, 248, 0.26);
+  --synctex-pdf-block-glow: rgba(129, 140, 248, 0.36);
+}
+
+.synctex-corner {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+  border-color: var(--synctex-pdf-block-corner);
+  border-style: solid;
+  border-width: 0;
+}
+
+.synctex-corner-tl {
+  top: -2px;
+  left: -2px;
+  border-top-width: 2.5px;
+  border-left-width: 2.5px;
+  border-top-left-radius: 5px;
+}
+
+.synctex-corner-tr {
+  top: -2px;
+  right: -2px;
+  border-top-width: 2.5px;
+  border-right-width: 2.5px;
+  border-top-right-radius: 5px;
+}
+
+.synctex-corner-bl {
+  bottom: -2px;
+  left: -2px;
+  border-bottom-width: 2.5px;
+  border-left-width: 2.5px;
+  border-bottom-left-radius: 5px;
+}
+
+.synctex-corner-br {
+  bottom: -2px;
+  right: -2px;
+  border-bottom-width: 2.5px;
+  border-right-width: 2.5px;
+  border-bottom-right-radius: 5px;
+}
+
+.synctex-block-badge {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: #f8fafc;
+  background: rgba(12, 74, 110, 0.88);
+  border: 1px solid rgba(125, 211, 252, 0.55);
+  box-shadow:
+    0 4px 12px rgba(2, 6, 23, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(10px) saturate(150%);
+}
+
+.synctex-highlight-block[data-sync-kind="table"] .synctex-block-badge {
+  background: rgba(49, 46, 129, 0.88);
+  border-color: rgba(199, 210, 254, 0.55);
+}
+
+.synctex-highlight-block-dark .synctex-block-badge {
+  color: #f0f9ff;
+  background: rgba(14, 116, 144, 0.86);
+  border-color: rgba(125, 211, 252, 0.72);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.synctex-highlight-block-dark[data-sync-kind="table"] .synctex-block-badge {
+  color: #eef2ff;
+  background: rgba(67, 56, 202, 0.86);
+  border-color: rgba(199, 210, 254, 0.72);
+}
+
 /* SyncTeX highlight flash on CodeMirror line — crisp beacon bar + double pulse */
 @keyframes synctex-code-flash {
+  0% {
+    background-color: var(--synctex-line-peak);
+    box-shadow:
+      inset 4px 0 0 #0ea5e9,
+      0 0 18px var(--synctex-line-glow);
+  }
+  18% {
+    background-color: var(--synctex-line-dip);
+    box-shadow:
+      inset 4px 0 0 #0ea5e9,
+      0 0 8px var(--synctex-line-glow);
+  }
+  32% {
+    background-color: var(--synctex-line-peak);
+    box-shadow:
+      inset 4px 0 0 #0ea5e9,
+      0 0 16px var(--synctex-line-glow);
+  }
+  65% {
+    background-color: var(--synctex-line-hold);
+    box-shadow: inset 4px 0 0 rgba(14, 165, 233, 0.85);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 4px 0 0 rgba(14, 165, 233, 0);
+  }
+}
+
+@keyframes synctex-code-flash-alt {
   0% {
     background-color: var(--synctex-line-peak);
     box-shadow:
@@ -460,6 +757,136 @@ body,
 .cm-synctex-flash {
   animation: synctex-code-flash 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   border-radius: 4px;
+}
+
+.cm-synctex-flash.cm-synctex-alt {
+  animation-name: synctex-code-flash-alt;
+}
+
+/* SyncTeX cohesive multi-line whole-block frame in CodeMirror (zero vertical layout shift) */
+@keyframes synctex-code-block-flash {
+  0% {
+    background-color: var(--synctex-block-bg-peak);
+    box-shadow:
+      inset 3.5px 0 0 var(--synctex-block-rail),
+      inset -1px 0 0 var(--synctex-block-border),
+      var(--sb-top),
+      var(--sb-bot);
+  }
+  16% {
+    background-color: var(--synctex-block-bg-dip);
+    box-shadow:
+      inset 3.5px 0 0 var(--synctex-block-rail),
+      inset -1px 0 0 var(--synctex-block-border),
+      var(--sb-top),
+      var(--sb-bot);
+  }
+  30% {
+    background-color: var(--synctex-block-bg-peak);
+    box-shadow:
+      inset 3.5px 0 0 var(--synctex-block-rail),
+      inset -1px 0 0 var(--synctex-block-border),
+      var(--sb-top),
+      var(--sb-bot);
+  }
+  72% {
+    background-color: var(--synctex-block-bg-hold);
+    box-shadow:
+      inset 3.5px 0 0 var(--synctex-block-rail),
+      inset -1px 0 0 var(--synctex-block-border),
+      var(--sb-top),
+      var(--sb-bot);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow:
+      inset 3.5px 0 0 transparent,
+      inset -1px 0 0 transparent,
+      inset 0 0 0 transparent,
+      inset 0 0 0 transparent;
+  }
+}
+
+@keyframes synctex-code-block-flash-alt {
+  0% {
+    background-color: var(--synctex-block-bg-peak);
+    box-shadow:
+      inset 3.5px 0 0 var(--synctex-block-rail),
+      inset -1px 0 0 var(--synctex-block-border),
+      var(--sb-top),
+      var(--sb-bot);
+  }
+  16% {
+    background-color: var(--synctex-block-bg-dip);
+    box-shadow:
+      inset 3.5px 0 0 var(--synctex-block-rail),
+      inset -1px 0 0 var(--synctex-block-border),
+      var(--sb-top),
+      var(--sb-bot);
+  }
+  30% {
+    background-color: var(--synctex-block-bg-peak);
+    box-shadow:
+      inset 3.5px 0 0 var(--synctex-block-rail),
+      inset -1px 0 0 var(--synctex-block-border),
+      var(--sb-top),
+      var(--sb-bot);
+  }
+  72% {
+    background-color: var(--synctex-block-bg-hold);
+    box-shadow:
+      inset 3.5px 0 0 var(--synctex-block-rail),
+      inset -1px 0 0 var(--synctex-block-border),
+      var(--sb-top),
+      var(--sb-bot);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow:
+      inset 3.5px 0 0 transparent,
+      inset -1px 0 0 transparent,
+      inset 0 0 0 transparent,
+      inset 0 0 0 transparent;
+  }
+}
+
+.cm-synctex-block-line {
+  --sb-top: inset 0 0 0 transparent;
+  --sb-bot: inset 0 0 0 transparent;
+  border-radius: 0;
+  animation: synctex-code-block-flash 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.cm-synctex-block-line.cm-synctex-alt {
+  animation-name: synctex-code-block-flash-alt;
+}
+
+.cm-synctex-block-line[data-sync-kind="table"] {
+  --synctex-block-bg-peak: rgba(99, 102, 241, 0.22);
+  --synctex-block-bg-dip: rgba(99, 102, 241, 0.12);
+  --synctex-block-bg-hold: rgba(99, 102, 241, 0.15);
+  --synctex-block-border: rgba(129, 140, 248, 0.62);
+  --synctex-block-rail: #818cf8;
+}
+
+[data-theme="light"] .cm-synctex-block-line[data-sync-kind="table"] {
+  --synctex-block-bg-peak: rgba(79, 70, 229, 0.14);
+  --synctex-block-bg-dip: rgba(79, 70, 229, 0.08);
+  --synctex-block-bg-hold: rgba(79, 70, 229, 0.10);
+  --synctex-block-border: rgba(79, 70, 229, 0.54);
+  --synctex-block-rail: #4f46e5;
+}
+
+.cm-synctex-block-start {
+  --sb-top: inset 0 1px 0 var(--synctex-block-border);
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+}
+
+.cm-synctex-block-end {
+  --sb-bot: inset 0 -1px 0 var(--synctex-block-border);
+  border-bottom-left-radius: 6px;
+  border-bottom-right-radius: 6px;
 }
 
 /* Focus mode dimmed lines transition */

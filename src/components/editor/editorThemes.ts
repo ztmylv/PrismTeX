@@ -2,7 +2,7 @@ import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { StateEffect, StateField, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
-import type { EditorThemeId } from '../../../shared/types';
+import type { EditorThemeId, SyncBlockKind } from '../../../shared/types';
 
 export const EDITOR_FONT_STACK =
   '"JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
@@ -336,8 +336,22 @@ export function getEditorTheme(id: EditorThemeId): Extension {
   }
 }
 
-// SyncTeX line flash effect
-export const setSyncFlashLine = StateEffect.define<{ line: number; token: number } | null>();
+// SyncTeX line & whole-block flash effect
+export type SyncFlashPayload =
+  | {
+      startLine: number;
+      endLine?: number;
+      token: number;
+      kind?: SyncBlockKind;
+    }
+  | {
+      line: number;
+      endLine?: number;
+      token: number;
+      kind?: SyncBlockKind;
+    };
+
+export const setSyncFlashLine = StateEffect.define<SyncFlashPayload | null>();
 
 export const syncFlashField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -345,17 +359,48 @@ export const syncFlashField = StateField.define<DecorationSet>({
     let next = deco.map(tr.changes);
     for (const e of tr.effects) {
       if (e.is(setSyncFlashLine)) {
-        if (!e.value) {
+        const val = e.value;
+        if (!val) {
           next = Decoration.none;
         } else {
-          const lineNo = Math.min(Math.max(1, e.value.line), tr.state.doc.lines);
-          const line = tr.state.doc.line(lineNo);
-          next = Decoration.set([
-            Decoration.line({
-              class: 'cm-synctex-flash',
-              attributes: { 'data-sync-token': String(e.value.token) },
-            }).range(line.from),
-          ]);
+          const totalLines = tr.state.doc.lines;
+          const rawStart = 'startLine' in val ? val.startLine : val.line;
+          const rawEnd = val.endLine ?? rawStart;
+          const startLine = Math.min(Math.max(1, rawStart), totalLines);
+          const endLine = Math.min(Math.max(startLine, rawEnd), totalLines);
+          const altClass = val.token % 2 === 1 ? ' cm-synctex-alt' : '';
+          const isBlock =
+            endLine > startLine || (val.kind !== undefined && val.kind !== 'line');
+
+          if (!isBlock) {
+            const line = tr.state.doc.line(startLine);
+            next = Decoration.set([
+              Decoration.line({
+                class: `cm-synctex-flash${altClass}`,
+                attributes: { 'data-sync-token': String(val.token) },
+              }).range(line.from),
+            ]);
+          } else {
+            const syncKind = val.kind && val.kind !== 'line' ? val.kind : 'block';
+            const decos = [];
+            for (let ln = startLine; ln <= endLine; ln++) {
+              const line = tr.state.doc.line(ln);
+              const classes = ['cm-synctex-block-line'];
+              if (ln === startLine) classes.push('cm-synctex-block-start');
+              if (ln === endLine) classes.push('cm-synctex-block-end');
+              if (altClass) classes.push('cm-synctex-alt');
+              decos.push(
+                Decoration.line({
+                  class: classes.join(' '),
+                  attributes: {
+                    'data-sync-token': String(val.token),
+                    'data-sync-kind': syncKind,
+                  },
+                }).range(line.from)
+              );
+            }
+            next = Decoration.set(decos);
+          }
         }
       }
     }

@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PrismTeX — Liquid Glass LaTeX Editor &amp; Real-Time Preview</title>
+    <meta
+      name="description"
+      content="PrismTeX is a standalone Liquid Glass desktop LaTeX editor with zero-flash real-time PDF preview, 0.01ms two-column SyncTeX, whole-block figure &amp; table selection, MathLive formula studio, and Glass Archive 3D file drawer."
+    />
+    <meta name="theme-color" content="#0a0d14" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- Layer 1: Ambient Liquid Glass Atmosphere -->
+    <div class="ambient-canvas" aria-hidden="true"></div>
+    <div class="ambient-orb ambient-orb--1" aria-hidden="true"></div>
+    <div class="ambient-orb ambient-orb--2" aria-hidden="true"></div>
+    <div class="ambient-orb ambient-orb--3" aria-hidden="true"></div>
+    <div class="ambient-grid" aria-hidden="true"></div>
+
+    <!-- Floating Liquid Glass Navigation -->
+    <header class="nav-wrap">
+      <nav class="nav-bar" aria-label="Primary Navigation">
+        <a href="#" class="brand">
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 1.75L14 12.75H2L8 1.75Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" />
+            <path d="M8 1.75L9.9 12.75" stroke="currentColor" stroke-width="1" stroke-opacity="0.48" stroke-linecap="round" />
+            <path d="M1.25 8.5L5.25 7.4L9.2 8.75L14.5 7.5" stroke="currentColor" stroke-width="1" stroke-opacity="0.72" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>PrismTeX</span>
+          <span class="brand-version" id="nav-version">v1.5.0</span>
+        </a>
+
+        <div class="nav-links">
+          <a href="#workbench" data-i18n="nav.workbench">交互预览</a>
+          <a href="#craft" data-i18n="nav.craft">核心架构</a>
+          <a href="#presets" data-i18n="nav.presets">光影预设</a>
+          <a href="#download" data-i18n="nav.download">下载</a>
+        </div>
+
+        <div class="nav-actions">
+          <button type="button" class="icon-pill glass-pill" id="lang-toggle" title="Switch language">
+            EN
+          </button>
+          <button type="button" class="icon-pill glass-pill" id="theme-quick-toggle" aria-label="Toggle light/dark">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+          </button>
+          <a
+            href="https://github.com/ztmylv/PrismTeX"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="icon-pill glass-pill"
+            aria-label="GitHub Repository"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.92.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.07.78 2.15 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+            </svg>
+            <span>GitHub</span>
+          </a>
+          <a
+            href="https://github.com/ztmylv/PrismTeX/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="nav-download js-download-link"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span data-i18n="nav.cta">下载</span>
+          </a>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <!-- Hero -->
+      <section class="hero container">
+        <a
+          href="https://github.com/ztmylv/PrismTeX/releases/latest"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="hero-eyebrow glass-pill"
+        >
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          <span id="eyebrow-text" data-i18n="hero.eyebrow">v1.5.0 发布 · 双栏空间索引与图表整块一体化跳转</span>
+        </a>
+
+        <h1 class="hero-title">
+          <span data-i18n="hero.title1">以光影重塑</span>
+          <span class="hero-title-subtle" data-i18n="hero.title2">安静而精准的 LaTeX 创作空间</span>
+        </h1>
+
+        <p class="hero-sub" data-i18n="hero.sub">
+          PrismTeX 是一款遵循 Liquid Glass 空间层次的桌面端 LaTeX 编辑器。无闪烁实时 PDF 预览、0.01ms 双栏纯 TypeScript SyncTeX、图片表格整块框选、MathLive 公式工坊与 3D 磨砂档案柜融为一体。
+        </p>
+
+        <div class="hero-cta">
+          <a
+            href="https://github.com/ztmylv/PrismTeX/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-primary js-download-link"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span id="hero-download-label" data-i18n="hero.download">下载 Windows 安装包 (v1.5.0)</span>
+          </a>
+          <a
+            href="https://github.com/ztmylv/PrismTeX"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-secondary glass-pill"
+            data-i18n="hero.source"
+          >
+            浏览 GitHub 源码
+          </a>
+        </div>
+
+        <div class="hero-meta" data-i18n="hero.meta">
+          Windows 10/11 x64 · 内置一键安装 Tectonic · 离线字体与本地存储 · 自动更新
+        </div>
+
+        <!-- Interactive Live Workbench Showcase -->
+        <div class="workbench-stage" id="workbench">
+          <div class="workbench-hint">
+            <span data-i18n="wb.hint">直接点击右侧双栏论文中的段落、Figure 1 或 Table 1，体验整块框选与双向光束跳转</span>
+          </div>
+
+          <div class="workbench-window" id="workbench-window">
+            <!-- Frameless 3-Column TitleBar -->
+            <div class="wb-titlebar">
+              <div class="wb-left">
+                <div class="brand" style="font-size: 12.5px">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M8 1.75L14 12.75H2L8 1.75Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+                    <path d="M8 1.75L9.9 12.75" stroke="currentColor" stroke-width="1" stroke-opacity="0.48" stroke-linecap="round" />
+                    <path d="M1.25 8.5L5.25 7.4L9.2 8.75L14.5 7.5" stroke="currentColor" stroke-width="1" stroke-opacity="0.72" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>PrismTeX</span>
+                </div>
+                <div class="wb-tabs">
+                  <span class="wb-tab wb-tab--active">paper.tex</span>
+                  <span class="wb-tab">refs.bib</span>
+                </div>
+              </div>
+
+              <!-- Centered Morphing DynamicStatusIsland -->
+              <div class="wb-island" id="wb-island" title="Hover to expand DynamicStatusIsland">
+                <span class="wb-island-dot"></span>
+                <span class="wb-island-text" id="wb-island-text">Tectonic · 420ms · 0.01ms SyncTeX</span>
+              </div>
+
+              <div class="wb-right">
+                <button type="button" class="wb-ctrl-btn is-active" id="wb-sync-pill">
+                  <span>SyncTeX</span>
+                </button>
+                <button type="button" class="wb-ctrl-btn" id="wb-invert-btn" title="PDF Dark Smart Invert">
+                  <span data-i18n="wb.invert">护眼反色</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Split Editor + Two-Column PDF -->
+            <div class="wb-body" id="wb-body">
+              <!-- Animated SVG Bezier SyncBeamOverlay -->
+              <svg class="sync-beam-svg" id="sync-beam-svg" aria-hidden="true">
+                <defs>
+                  <linearGradient id="prismBeamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.95" />
+                    <stop offset="50%" stop-color="#818cf8" stop-opacity="0.95" />
+                    <stop offset="100%" stop-color="#68e78e" stop-opacity="0.95" />
+                  </linearGradient>
+                </defs>
+                <path class="sync-beam-path" id="sync-beam-path" d="" />
+                <circle class="sync-beam-dot" id="sync-beam-from" cx="0" cy="0" r="3" />
+                <circle class="sync-beam-dot" id="sync-beam-to" cx="0" cy="0" r="3" />
+              </svg>
+
+              <!-- Left: CodeMirror 6 Editor Pane -->
+              <div class="wb-pane wb-editor-pane">
+                <div class="wb-code" id="wb-code">
+                  <div class="code-line" data-target="intro"><span class="code-ln">11</span><span><span class="tok-hd">\section</span>{<span class="tok-arg">Optical Refraction</span>}</span></div>
+                  <div class="code-line" data-target="intro"><span class="code-ln">12</span><span>Two-column manuscripts require strict</span></div>
+                  <div class="code-line" data-target="intro"><span class="code-ln">13</span><span>column affinity across narrow gutters</span></div>
+                  <div class="code-line" data-target="intro"><span class="code-ln">14</span><span>to prevent cross-column jump drift.</span></div>
+                  <div class="code-line"><span class="code-ln">15</span><span></span></div>
+                  <div class="code-line" data-target="figure" data-block="start"><span class="code-ln">16</span><span><span class="tok-def">\begin</span>{<span class="tok-env">figure</span>}[t]</span></div>
+                  <div class="code-line" data-target="figure"><span class="code-ln">17</span><span>  <span class="tok-kw">\centering</span></span></div>
+                  <div class="code-line" data-target="figure"><span class="code-ln">18</span><span>  <span class="tok-kw">\includegraphics</span>[width=<span class="tok-arg">\linewidth</span>]{<span class="tok-arg">prism_curve.pdf</span>}</span></div>
+                  <div class="code-line" data-target="figure"><span class="code-ln">19</span><span>  <span class="tok-kw">\caption</span>{Measured refractive index dispersion.}</span></div>
+                  <div class="code-line" data-target="figure"><span class="code-ln">20</span><span>  <span class="tok-kw">\label</span>{<span class="tok-arg">fig:dispersion</span>}</span></div>
+                  <div class="code-line" data-target="figure" data-block="end"><span class="code-ln">21</span><span><span class="tok-def">\end</span>{<span class="tok-env">figure</span>}</span></div>
+                  <div class="code-line"><span class="code-ln">22</span><span></span></div>
+                  <div class="code-line" data-target="table" data-block="start"><span class="code-ln">23</span><span><span class="tok-def">\begin</span>{<span class="tok-env">table</span>}[t]</span></div>
+                  <div class="code-line" data-target="table"><span class="code-ln">24</span><span>  <span class="tok-kw">\caption</span>{Two-column SyncTeX latency.}</span></div>
+                  <div class="code-line" data-target="table"><span class="code-ln">25</span><span>  <span class="tok-def">\begin</span>{<span class="tok-env">tabular</span>}{lcc} <span class="tok-kw">\toprule</span></span></div>
+                  <div class="code-line" data-target="table"><span class="code-ln">26</span><span>    Query &amp; Latency &amp; Mis-jump \\ <span class="tok-kw">\midrule</span></span></div>
+                  <div class="code-line" data-target="table"><span class="code-ln">27</span><span>    Column &amp; 0.01 ms &amp; 0.0\% \\</span></div>
+                  <div class="code-line" data-target="table"><span class="code-ln">28</span><span>    Float  &amp; 0.01 ms &amp; 0.0\% \\ <span class="tok-kw">\bottomrule</span></span></div>
+                  <div class="code-line" data-target="table"><span class="code-ln">29</span><span>  <span class="tok-def">\end</span>{<span class="tok-env">tabular</span>}</span></div>
+                  <div class="code-line" data-target="table" data-block="end"><span class="code-ln">30</span><span><span class="tok-def">\end</span>{<span class="tok-env">table</span>}</span></div>
+                  <div class="code-line"><span class="code-ln">31</span><span></span></div>
+                  <div class="code-line" data-target="method"><span class="code-ln">32</span><span><span class="tok-hd">\section</span>{<span class="tok-arg">Spatial Index</span>}</span></div>
+                  <div class="code-line" data-target="method"><span class="code-ln">33</span><span>Partitioning bands yields <span class="katex-inline-preview">n₁ sin θ₁ = n₂ sin θ₂</span></span></div>
+                  <div class="code-line" data-target="method"><span class="code-ln">34</span><span>with deterministic whole-block bounds.</span></div>
+                </div>
+              </div>
+
+              <!-- Right: Two-Column PDF Preview Pane -->
+              <div class="wb-pane wb-pdf-pane">
+                <div class="pdf-sheet" id="pdf-sheet">
+                  <div class="pdf-paper-header">
+                    <div class="pdf-paper-title">Column-Aware Spatial Indexing for Real-Time SyncTeX</div>
+                    <div class="pdf-paper-author">PrismTeX Optical Typesetting Lab · IEEE Two-Column Sample</div>
+                  </div>
+
+                  <div class="pdf-columns">
+                    <div class="pdf-gutter-indicator" aria-hidden="true"></div>
+
+                    <!-- Column 1 -->
+                    <div class="pdf-col">
+                      <div class="pdf-target" data-pdf-target="intro" data-kind="line">
+                        <div class="pdf-sec-title">I. Optical Refraction</div>
+                        <p class="pdf-para">
+                          Two-column manuscripts require strict column affinity across narrow gutters to prevent cross-column jump drift when clicking dense academic prose.
+                        </p>
+                      </div>
+
+                      <div class="pdf-target" data-pdf-target="figure" data-kind="figure">
+                        <span class="pdf-block-badge">图 · Figure</span>
+                        <span class="pdf-corner pdf-corner--tl"></span>
+                        <span class="pdf-corner pdf-corner--tr"></span>
+                        <span class="pdf-corner pdf-corner--bl"></span>
+                        <span class="pdf-corner pdf-corner--br"></span>
+                        <div class="pdf-figure-box">
+                          <svg viewBox="0 0 180 78" width="100%" height="78" fill="none" aria-hidden="true">
+                            <line x1="16" y1="64" x2="168" y2="64" stroke="#94a3b8" stroke-width="1" />
+                            <line x1="16" y1="10" x2="16" y2="64" stroke="#94a3b8" stroke-width="1" />
+                            <path d="M16 54 C46 50, 68 20, 102 24 C128 27, 144 16, 166 13" stroke="#0284c7" stroke-width="2" fill="none" />
+                            <path d="M16 58 C48 56, 74 36, 108 38 C134 40, 150 32, 166 28" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="3 2.5" fill="none" />
+                            <path d="M16 54 C46 50, 68 20, 102 24 C128 27, 144 16, 166 13 L166 64 L16 64 Z" fill="rgba(2,132,199,0.09)" />
+                            <circle cx="102" cy="24" r="2.8" fill="#0284c7" />
+                          </svg>
+                          <div class="pdf-figure-caption">
+                            <strong>Fig. 1.</strong> Measured refractive index dispersion across optical facets.
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Column 2 -->
+                    <div class="pdf-col">
+                      <div class="pdf-target" data-pdf-target="table" data-kind="table">
+                        <span class="pdf-block-badge">表 · Table</span>
+                        <span class="pdf-corner pdf-corner--tl"></span>
+                        <span class="pdf-corner pdf-corner--tr"></span>
+                        <span class="pdf-corner pdf-corner--bl"></span>
+                        <span class="pdf-corner pdf-corner--br"></span>
+                        <div class="pdf-table-caption">
+                          <strong>TABLE I</strong> · Two-column SyncTeX latency.
+                        </div>
+                        <table class="pdf-booktabs">
+                          <thead>
+                            <tr>
+                              <th>Query</th>
+                              <th>Latency</th>
+                              <th>Mis-jump</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr>
+                              <td>Column</td>
+                              <td>0.01 ms</td>
+                              <td>0.0%</td>
+                            </tr>
+                            <tr>
+                              <td>Float</td>
+                              <td>0.01 ms</td>
+                              <td>0.0%</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <div class="pdf-target" data-pdf-target="method" data-kind="line">
+                        <div class="pdf-sec-title">II. Spatial Index</div>
+                        <p class="pdf-para">
+                          Partitioning 24pt Y-bands by column yields sub-millisecond inverse lookup with deterministic whole-block bounds.
+                        </p>
+                        <div class="pdf-eq">n₁ sin θ₁ = n₂ sin θ₂</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Precision Metrics Strip -->
+      <section class="container reveal">
+        <div class="metrics-strip">
+          <div class="metric-item">
+            <div class="metric-value">0.01 ms</div>
+            <div class="metric-label" data-i18n="metric.1">双栏空间索引反查均值，千节点论文瞬时响应</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-value">0%</div>
+            <div class="metric-label" data-i18n="metric.2">栏缝同栏亲和判定，彻底杜绝双栏跨栏误跳</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-value">5 Modes</div>
+            <div class="metric-label" data-i18n="metric.3">Typora 级无边界 KaTeX 公式即时预览</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-value">3 Layers</div>
+            <div class="metric-label" data-i18n="metric.4">光学平直内容面 + 边缘折射浮动交互层</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Editorial Bento Grid -->
+      <section class="section container" id="craft">
+        <div class="section-header reveal">
+          <div class="section-kicker">ARCHITECTURE &amp; CRAFT</div>
+          <h2 class="section-title" data-i18n="craft.title">每一处细节，都为学术写作而克制打磨</h2>
+          <p class="section-desc" data-i18n="craft.desc">
+            拒绝繁杂工具栏与视觉噪音。正文和 PDF 保持光学绝对平直清晰，只把折射光影留给最轻盈的浮动层与物理反馈。
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <!-- Card 1: Unified Whole-Block SyncTeX -->
+          <article class="bento-card glass-surface bento-span-7 reveal">
+            <div>
+              <div class="bento-tag">01 / SYNCTEX 2.0 · WHOLE-BLOCK</div>
+              <h3 class="bento-title" data-i18n="card1.title">图片与表格整块一体化框选</h3>
+              <p class="bento-copy" data-i18n="card1.copy">
+                零外部 CLI 纯 TypeScript 解析器，自动识别 figure / figure* / table / table* / tabular / tikzpicture 与独立插图。无论点击图片中心空白、表格横线还是图注，均将整块完整框选并直达整个代码块。
+              </p>
+            </div>
+            <div class="block-visual">
+              <div class="block-chip-stack">
+                <div class="mini-env-chip"><span>\includegraphics</span><strong>Figure</strong></div>
+                <div class="mini-env-chip"><span>\begin{tabular}</span><strong>Table</strong></div>
+                <div class="mini-env-chip"><span>\caption / \toprule</span><strong>Lifted</strong></div>
+              </div>
+              <div class="block-arrow" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
+              </div>
+              <div class="unified-box-preview">
+                <div class="unified-box-label">UNIFIED BLOCK · L16–L21</div>
+                <div class="unified-box-lines">
+                  \begin{figure}[t]<br />
+                  &nbsp;&nbsp;\includegraphics{...}<br />
+                  &nbsp;&nbsp;\caption{...}<br />
+                  \end{figure}
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 2: MathLive WYSIWYG Formula Studio -->
+          <article class="bento-card glass-surface bento-span-5 reveal">
+            <div>
+              <div class="bento-tag">02 / MATHLIVE · CTRL+SHIFT+M</div>
+              <h3 class="bento-title" data-i18n="card2.title">悬浮所见即所得公式工坊</h3>
+              <p class="bento-copy" data-i18n="card2.copy">
+                双击渲染公式或按 Ctrl+Shift+M 呼出无遮罩悬浮窗口。内置离线字体、智能快捷符号、可视化矩阵编辑以及“指哪插哪”点选插入模式。
+              </p>
+            </div>
+            <div class="math-studio-mini">
+              <div class="math-display-stage">∫<sub>0</sub><sup>∞</sup> e<sup>−x²</sup> dx = √π / 2</div>
+              <div class="math-source-bar">\int_{0}^{\infty} e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}</div>
+              <div class="math-shortcut-row">
+                <span class="shortcut-pill">-&gt; →</span>
+                <span class="shortcut-pill">&lt;= ≤</span>
+                <span class="shortcut-pill">/ frac</span>
+                <span class="shortcut-pill">+行 / +列</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 3: Glass Archive 3D Side-View Drawer -->
+          <article class="bento-card glass-surface bento-span-5 reveal">
+            <div>
+              <div class="bento-tag">03 / GLASS ARCHIVE · CTRL+SHIFT+P</div>
+              <h3 class="bento-title" data-i18n="card3.title">3D 侧视磨砂物理档案柜</h3>
+              <p class="bento-copy" data-i18n="card3.copy">
+                平行导轨上的亚克力磨砂文件夹，具备真实左右遮挡、阻尼弹簧推开与翻页展开预览。自动记忆上次项目、打开标签与编译状态，移除绝不误删磁盘文件。
+              </p>
+            </div>
+            <div class="drawer-stage" id="drawer-stage">
+              <span class="drawer-status" id="drawer-status">02 / CVPR-2026.tex</span>
+              <div class="drawer-folders" id="drawer-folders">
+                <div class="acrylic-folder" data-folder="01 / Thesis-Draft.tex">
+                  <span class="folder-index">01</span>
+                  <span class="folder-spine">Thesis</span>
+                </div>
+                <div class="acrylic-folder is-active" data-folder="02 / CVPR-2026.tex">
+                  <span class="folder-index">02</span>
+                  <span class="folder-spine">CVPR-26</span>
+                </div>
+                <div class="acrylic-folder" data-folder="03 / Optics-Lab.tex">
+                  <span class="folder-index">03</span>
+                  <span class="folder-spine">Optics</span>
+                </div>
+                <div class="acrylic-folder" data-folder="04 / Math-Notes.tex">
+                  <span class="folder-index">04</span>
+                  <span class="folder-spine">Notes</span>
+                </div>
+                <div class="acrylic-folder" data-folder="05 / Slides-XeTeX.tex">
+                  <span class="folder-index">05</span>
+                  <span class="folder-spine">Slides</span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 4: Zero-Config Multi-Engine & Isolated Builds -->
+          <article class="bento-card glass-surface bento-span-7 reveal">
+            <div>
+              <div class="bento-tag">04 / MULTI-ENGINE · ISOLATED BUILDS</div>
+              <h3 class="bento-title" data-i18n="card4.title">一键内置 Tectonic，零污染隔离编译</h3>
+              <p class="bento-copy" data-i18n="card4.copy">
+                自动探测本机全部主流 TeX 引擎，也支持零配置一键下载轻量 Tectonic。所有 .aux、.log、.synctex.gz 均隔离在临时构建目录，让你的论文文件夹永远干净如初；配合零闪烁离屏预渲染与 GitHub Releases 自动更新。
+              </p>
+            </div>
+            <div class="engine-row">
+              <span class="engine-pill engine-pill--managed"><span class="engine-dot"></span>Tectonic · Managed</span>
+              <span class="engine-pill">XeLaTeX</span>
+              <span class="engine-pill">pdfLaTeX</span>
+              <span class="engine-pill">LuaLaTeX</span>
+              <span class="engine-pill">latexmk</span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Live 8 Ambient Presets Switcher -->
+      <section class="section container" id="presets">
+        <div class="section-header reveal">
+          <div class="section-kicker">LIQUID GLASS OPTICS</div>
+          <h2 class="section-title" data-i18n="presets.title">8 套光影预设，实时切换整页氛围</h2>
+          <p class="section-desc" data-i18n="presets.desc">
+            4 套深色沉静夜幕与 4 套浅色护眼纸感，支持动态极光、零 GPU 静态渐变与纯色模式。点击下方任意预设，立即在本页感受真实材质变化。
+          </p>
+        </div>
+
+        <div class="presets-panel glass-surface reveal">
+          <div class="presets-grid" id="presets-grid"></div>
+        </div>
+      </section>
+
+      <!-- Release & Keyboard Shortcuts -->
+      <section class="container" id="download">
+        <div class="release-card glass-surface reveal">
+          <div class="section-kicker" id="release-kicker">RELEASE v1.5.0 · WINDOWS X64</div>
+          <h2 class="release-title" data-i18n="dl.title">立即体验 PrismTeX</h2>
+          <p class="release-desc" data-i18n="dl.desc">
+            开箱即用的 Windows NSIS 安装包，内置应用内自动更新与完整中文/学术论文模板。完全本地运行，所有源码与数据始终留在你的设备中。
+          </p>
+
+          <div class="hero-cta">
+            <a
+              href="https://github.com/ztmylv/PrismTeX/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-primary js-download-link"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span id="footer-download-label" data-i18n="dl.btn">下载 PrismTeX Setup (v1.5.0)</span>
+            </a>
+            <a
+              href="https://github.com/ztmylv/PrismTeX/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-secondary glass-pill"
+              data-i18n="dl.all"
+            >
+              查看全部版本记录
+            </a>
+          </div>
+
+          <div class="shortcuts-strip" aria-label="Keyboard Shortcuts">
+            <span class="kbd-chip"><kbd>Ctrl+S</kbd><span data-i18n="kbd.save">保存并编译</span></span>
+            <span class="kbd-chip"><kbd>Ctrl+Shift+J</kbd><span data-i18n="kbd.fwd">正向定位 PDF</span></span>
+            <span class="kbd-chip"><kbd>Click PDF</kbd><span data-i18n="kbd.inv">反向整块跳转</span></span>
+            <span class="kbd-chip"><kbd>Ctrl+Shift+M</kbd><span data-i18n="kbd.math">公式工坊</span></span>
+            <span class="kbd-chip"><kbd>Ctrl+Shift+P</kbd><span data-i18n="kbd.proj">玻璃档案柜</span></span>
+            <span class="kbd-chip"><kbd>Ctrl+`</kbd><span data-i18n="kbd.diag">编译诊断</span></span>
+          </div>
+        </div>
+
+        <footer class="site-footer">
+          <div class="brand" style="font-size: 13px">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 1.75L14 12.75H2L8 1.75Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" />
+              <path d="M8 1.75L9.9 12.75" stroke="currentColor" stroke-width="1" stroke-opacity="0.48" stroke-linecap="round" />
+              <path d="M1.25 8.5L5.25 7.4L9.2 8.75L14.5 7.5" stroke="currentColor" stroke-width="1" stroke-opacity="0.72" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>PrismTeX</span>
+          </div>
+          <div class="footer-links">
+            <a href="https://github.com/ztmylv/PrismTeX" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href="https://github.com/ztmylv/PrismTeX/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+            <a href="https://github.com/ztmylv/PrismTeX/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+          </div>
+        </footer>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

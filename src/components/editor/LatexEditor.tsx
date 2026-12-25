@@ -17,10 +17,21 @@ import {
   closeBracketsKeymap,
   completionKeymap,
 } from '@codemirror/autocomplete';
-import { bracketMatching, foldGutter, foldKeymap } from '@codemirror/language';
+import {
+  bracketMatching,
+  foldGutter,
+  foldKeymap,
+  foldedRanges,
+  unfoldEffect,
+} from '@codemirror/language';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { setDiagnostics, type Diagnostic } from '@codemirror/lint';
-import type { AppSettings, DiagnosticItem, MathPreviewMode } from '../../../shared/types';
+import type {
+  AppSettings,
+  DiagnosticItem,
+  MathPreviewMode,
+  SyncBlockKind,
+} from '../../../shared/types';
 import { latexCompletions, latexFoldService, latexLanguage } from './latexLanguage';
 import { katexPreviewExtension } from './katexExtension';
 import { focusModeExtension } from './focusModeExtension';
@@ -127,7 +138,13 @@ function detectFormulaAtOffset(
 }
 
 export interface LatexEditorHandle {
-  jumpToLine: (line: number, column?: number) => { x: number; y: number } | null;
+  jumpToLine: (
+    line: number,
+    column?: number,
+    endLine?: number,
+    kind?: SyncBlockKind
+  ) => { x: number; y: number } | null;
+  flashLineRange: (startLine: number, endLine: number, kind?: SyncBlockKind) => void;
   getCursorLineAndCoords: () => { line: number; coords: { x: number; y: number } | null };
   getCursorPosition: () => { offset: number; line: number; col: number };
   getFormulaAtCursor: () => { from: number; to: number; latex: string; format: FormulaFormat } | null;
@@ -233,35 +250,148 @@ export const LatexEditor = React.forwardRef<LatexEditorHandle, LatexEditorProps>
       });
 
     useImperativeHandle(ref, () => ({
-      jumpToLine(line: number, column = 0) {
+      jumpToLine(line: number, column = 0, endLine?: number, kind?: SyncBlockKind) {
         const view = viewRef.current;
         if (!view) return null;
-        const safeLine = Math.min(Math.max(1, line), view.state.doc.lines);
-        const lineObj = view.state.doc.line(safeLine);
-        const pos = Math.min(lineObj.from + Math.max(0, column), lineObj.to);
+        const totalLines = view.state.doc.lines;
+        const safeStart = Math.min(Math.max(1, line), totalLines);
+        const safeEnd =
+          endLine !== undefined ? Math.min(Math.max(safeStart, endLine), totalLines) : safeStart;
+        const isBlock = safeEnd > safeStart || (kind !== undefined && kind !== 'line');
+
+        const startLineObj = view.state.doc.line(safeStart);
+        const endLineObj = view.state.doc.line(safeEnd);
+        const pos = isBlock
+          ? startLineObj.from
+          : Math.min(startLineObj.from + Math.max(0, column), startLineObj.to);
+
+        // Unfold any folded regions overlapping the target line or block
+        const unfoldEffects: StateEffect<{ from: number; to: number }>[] = [];
+        try {
+          const folded = foldedRanges(view.state);
+          folded.between(startLineObj.from, endLineObj.to, (from, to) => {
+            unfoldEffects.push(unfoldEffect.of({ from, to }));
+          });
+        } catch {
+          // ignore if folding extension is disabled
+        }
+        if (unfoldEffects.length > 0) {
+          view.dispatch({ effects: unfoldEffects });
+        }
 
         const token = ++flashTokenRef.current;
-        // Selecting `pos` immediately reveals raw LaTeX if the target line was inside a rendered KaTeX block
+        const startBlock = view.lineBlockAt(startLineObj.from);
+        const endBlock = view.lineBlockAt(endLineObj.from);
+        const scroller = view.scrollDOM;
+        const viewHeight = scroller.clientHeight || 420;
+        const maxScrollTop = Math.max(0, scroller.scrollHeight - viewHeight);
+        const approxLineH = Math.max(18, view.defaultLineHeight || 22);
+        const blockHeight = Math.max(approxLineH, endBlock.bottom - startBlock.top);
+
+        let scrollEffect: StateEffect<unknown>;
+        let predictedScrollTop: number;
+
+        if (isBlock && safeEnd > safeStart) {
+          if (blockHeight <= viewHeight * 0.78) {
+            // Fits comfortably: center the midpoint of the block
+            const midLineNo = Math.floor((safeStart + safeEnd) / 2);
+            const midPos = view.state.doc.line(midLineNo).from;
+            scrollEffect = EditorView.scrollIntoView(midPos, { y: 'center' });
+            predictedScrollTop = Math.min(
+              maxScrollTop,
+              Math.max(0, (startBlock.top + endBlock.bottom) * 0.5 - viewHeight * 0.5)
+            );
+          } else {
+            // Taller than viewport: align startLine near the top with ~2 lines of context
+            const topMargin = Math.round(approxLineH * 2);
+            scrollEffect = EditorView.scrollIntoView(startLineObj.from, {
+              y: 'start',
+              yMargin: topMargin,
+            });
+            predictedScrollTop = Math.min(maxScrollTop, Math.max(0, startBlock.top - topMargin));
+          }
+        } else {
+          scrollEffect = EditorView.scrollIntoView(pos, { y: 'center' });
+          predictedScrollTop = Math.min(
+            maxScrollTop,
+            Math.max(0, (startBlock.top + startBlock.bottom) * 0.5 - viewHeight * 0.5)
+          );
+        }
+
+        // Selecting `pos` also reveals raw LaTeX if the target line was inside a rendered KaTeX block
         view.dispatch({
           selection: { anchor: pos },
           effects: [
-            EditorView.scrollIntoView(pos, { y: 'center' }),
-            setSyncFlashLine.of({ line: safeLine, token }),
+            scrollEffect,
+            setSyncFlashLine.of({
+              startLine: safeStart,
+              endLine: safeEnd,
+              token,
+              kind: kind ?? (isBlock ? 'block' : 'line'),
+            }),
           ],
         });
         view.focus();
 
+        const flashDurationMs = isBlock ? 3300 : 2700;
         if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
         flashTimerRef.current = window.setTimeout(() => {
           viewRef.current?.dispatch({ effects: setSyncFlashLine.of(null) });
-        }, 2700);
+        }, flashDurationMs);
+
+        const sRect = scroller.getBoundingClientRect();
+        if (isBlock && safeEnd > safeStart) {
+          const visTop = Math.max(18, startBlock.top - predictedScrollTop);
+          const visBottom = Math.min(viewHeight - 18, endBlock.bottom - predictedScrollTop);
+          const centerY =
+            visBottom >= visTop ? (visTop + visBottom) * 0.5 : Math.min(viewHeight * 0.45, Math.max(24, visTop));
+          const cStart = view.coordsAtPos(pos);
+          const x = cStart
+            ? Math.min(Math.max(cStart.left + 14, sRect.left + 32), sRect.right - 32)
+            : sRect.left + Math.min(120, sRect.width * 0.35);
+          return { x, y: sRect.top + centerY };
+        }
 
         const c = view.coordsAtPos(pos);
-        if (!c) {
-          const r = view.dom.getBoundingClientRect();
-          return { x: r.left + r.width * 0.45, y: r.top + r.height * 0.5 };
+        if (c && c.top >= sRect.top && c.bottom <= sRect.bottom) {
+          return { x: c.left + 12, y: (c.top + c.bottom) / 2 };
         }
-        return { x: c.left + 12, y: (c.top + c.bottom) / 2 };
+        const predictedY = Math.min(
+          Math.max((startBlock.top + startBlock.bottom) * 0.5 - predictedScrollTop, 20),
+          Math.max(20, viewHeight - 20)
+        );
+        return {
+          x: c
+            ? Math.min(Math.max(c.left + 12, sRect.left + 32), sRect.right - 32)
+            : sRect.left + Math.min(120, sRect.width * 0.4),
+          y: sRect.top + predictedY,
+        };
+      },
+      flashLineRange(startLine: number, endLine: number, kind?: SyncBlockKind) {
+        const view = viewRef.current;
+        if (!view) return;
+        const totalLines = view.state.doc.lines;
+        const safeStart = Math.min(Math.max(1, startLine), totalLines);
+        const safeEnd = Math.min(Math.max(safeStart, endLine), totalLines);
+        const isBlock = safeEnd > safeStart || (kind !== undefined && kind !== 'line');
+        const token = ++flashTokenRef.current;
+
+        view.dispatch({
+          effects: [
+            setSyncFlashLine.of({
+              startLine: safeStart,
+              endLine: safeEnd,
+              token,
+              kind: kind ?? (isBlock ? 'block' : 'line'),
+            }),
+          ],
+        });
+
+        const flashDurationMs = isBlock ? 3300 : 2700;
+        if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = window.setTimeout(() => {
+          viewRef.current?.dispatch({ effects: setSyncFlashLine.of(null) });
+        }, flashDurationMs);
       },
       getCursorLineAndCoords() {
         const view = viewRef.current;

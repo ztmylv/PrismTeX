@@ -2,6 +2,8 @@ import { build } from 'esbuild';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
+import { performance } from 'node:perf_hooks';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -354,6 +356,558 @@ async function verifyProjectManager() {
   }
 }
 
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) {
+      c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, 'ascii');
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([len, typeBuf, data, crcBuf]);
+}
+
+function createValidPngBuffer(width, height, rgbA = [38, 128, 218], rgbB = [16, 185, 129]) {
+  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // RGB color type
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const stride = 1 + width * 3;
+  const raw = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const rowOff = y * stride;
+    raw[rowOff] = 0; // filter None
+    const t = y / Math.max(1, height - 1);
+    for (let x = 0; x < width; x++) {
+      const px = rowOff + 1 + x * 3;
+      const border = x < 4 || y < 4 || x >= width - 4 || y >= height - 4;
+      if (border) {
+        raw[px] = 20;
+        raw[px + 1] = 40;
+        raw[px + 2] = 70;
+      } else {
+        raw[px] = Math.round(rgbA[0] * (1 - t) + rgbB[0] * t);
+        raw[px + 1] = Math.round(rgbA[1] * (1 - t) + rgbB[1] * t);
+        raw[px + 2] = Math.round(rgbA[2] * (1 - t) + rgbB[2] * t);
+      }
+    }
+  }
+
+  const idat = zlib.deflateSync(raw, { level: 6 });
+  return Buffer.concat([
+    sig,
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', idat),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+function assert(cond, message) {
+  if (!cond) {
+    throw new Error(`ASSERTION FAILED: ${message}`);
+  }
+}
+
+async function verifyTwoColumnAndBlockSyncTex() {
+  console.log('\n=== PrismTeX Two-Column & Whole-Block SyncTeX Verification ===');
+
+  // Bundle synctex & latexBlocks for direct layout/parser assertions alongside core IPC wrappers
+  const synctexBundlePath = path.join(tmpDir, 'synctex-bundle.mjs');
+  await build({
+    entryPoints: [path.join(rootDir, 'electron', 'synctex.ts')],
+    outfile: synctexBundlePath,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node20',
+    logLevel: 'silent',
+  });
+  const blocksBundlePath = path.join(tmpDir, 'blocks-bundle.mjs');
+  await build({
+    entryPoints: [path.join(rootDir, 'electron', 'latexBlocks.ts')],
+    outfile: blocksBundlePath,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node20',
+    logLevel: 'silent',
+  });
+  const { SyncTexIndex } = await import(pathToFileURL(synctexBundlePath).href);
+  const { parseLatexBlocks } = await import(pathToFileURL(blocksBundlePath).href);
+
+  // Unit check: latexBlocks edge cases (nested tabular/subfigure, comments, verbatim, standalone \includegraphics)
+  {
+    const sample = [
+      '% \\begin{figure}',
+      '100\\% valid text \\\\ % \\begin{table}',
+      '\\begin{verbatim}',
+      '\\begin{figure}',
+      '\\includegraphics{fake.png}',
+      '\\end{figure}',
+      '\\end{verbatim}',
+      '\\begin{figure}[t]',
+      '  \\begin{subfigure}{0.45\\linewidth}',
+      '    \\includegraphics[width=\\linewidth]{a.png}',
+      '  \\end{subfigure}',
+      '  \\caption{Nested subfigure}',
+      '\\end{figure}',
+      '\\begin{table*}[tb]',
+      '  \\caption{Nested tabular}',
+      '  \\begin{tabular}{ll}',
+      '    A & B \\\\',
+      '  \\end{tabular}',
+      '\\end{table*}',
+      '\\includegraphics[',
+      '  width=0.5\\linewidth',
+      ']{standalone.png}',
+    ].join('\n');
+    const parsed = parseLatexBlocks(sample);
+    assert(parsed.length === 3, `Expected 3 structural blocks in parser edge test, got ${JSON.stringify(parsed)}`);
+    assert(
+      parsed[0].startLine === 8 && parsed[0].endLine === 13 && parsed[0].kind === 'figure' && parsed[0].envName === 'figure',
+      `Nested subfigure block mismatch: ${JSON.stringify(parsed[0])}`
+    );
+    assert(
+      parsed[1].startLine === 14 && parsed[1].endLine === 19 && parsed[1].kind === 'table' && parsed[1].envName === 'table*',
+      `Nested tabular inside table* mismatch: ${JSON.stringify(parsed[1])}`
+    );
+    assert(
+      parsed[2].startLine === 20 && parsed[2].endLine === 22 && parsed[2].kind === 'figure' && parsed[2].envName === 'includegraphics',
+      `Multi-line standalone includegraphics mismatch: ${JSON.stringify(parsed[2])}`
+    );
+    console.log('LaTeX structural block parser edge-case checks passed (3/3 blocks).');
+  }
+
+  const twoColDir = path.join(tmpDir, 'twocol-synctex-test');
+  fs.rmSync(twoColDir, { recursive: true, force: true });
+  fs.mkdirSync(path.join(twoColDir, 'sections'), { recursive: true });
+
+  // Generate real valid PNG images on disk
+  fs.writeFileSync(path.join(twoColDir, 'plot_single.png'), createValidPngBuffer(240, 160, [14, 165, 233], [59, 130, 246]));
+  fs.writeFileSync(path.join(twoColDir, 'plot_wide.png'), createValidPngBuffer(420, 140, [99, 102, 241], [14, 165, 233]));
+  fs.writeFileSync(path.join(twoColDir, 'plot_inline.png'), createValidPngBuffer(200, 120, [16, 185, 129], [5, 150, 105]));
+
+  // Multi-file \input subfile with standalone \includegraphics and paragraph
+  const subTexPath = path.join(twoColDir, 'sections', 'subsec.tex');
+  const subTexLines = [
+    '\\section{Multi-File Subfile Analysis}',
+    'SUBFILE-PARA-MARKER This paragraph lives inside an external subfile loaded via input and verifies Windows path resolution.',
+    '',
+    '\\noindent\\includegraphics[width=0.85\\columnwidth]{plot_inline.png}',
+    '',
+    'SUBFILE-AFTER-IMG Additional prose after the standalone image inside the subfile.',
+  ];
+  fs.writeFileSync(subTexPath, subTexLines.join('\n'), 'utf8');
+
+  const mainTwoColTex = path.join(twoColDir, 'paper.tex');
+  const mainLines = [
+    '\\documentclass[twocolumn,10pt]{article}',
+    '\\usepackage[margin=0.75in]{geometry}',
+    '\\usepackage{graphicx}',
+    '\\usepackage{booktabs}',
+    '\\title{PrismTeX Two-Column SyncTeX Benchmark Paper}',
+    '\\author{Verification Suite}',
+    '\\date{}',
+    '\\begin{document}',
+    '\\maketitle',
+    '',
+    '\\section{Left Column Theory}',
+    'LEFT-COL-P1 Line one of the left column establishes baseline optical refraction across dense dual-column typography.',
+    'LEFT-COL-P2 Line two continues in the left column with carefully measured kerning and stable horizontal metrics.',
+    'LEFT-COL-P3 Line three fills the left column body to ensure reliable side-by-side layout against the right column.',
+    'LEFT-COL-P4 Line four examines spatial partitioning across narrow inter-column gutters without cross-column drift.',
+    'LEFT-COL-P5 Line five evaluates deterministic coordinate transformations between PDF user space and TeX scaled points.',
+    'LEFT-COL-P6 Line six adds further vertical coverage down the left column for thorough multi-band probing.',
+    '',
+    '\\begin{figure}[htbp]',
+    '  \\centering',
+    '  \\includegraphics[width=0.92\\columnwidth]{plot_single.png}',
+    '  \\caption{Single-column spectral response curve with full image and caption unified selection.}',
+    '  \\label{fig:single}',
+    '\\end{figure}',
+    '',
+    'LEFT-COL-P7 Additional left-column discussion below the single-column figure so the column fills cleanly.',
+    'LEFT-COL-P8 Continuing left-column analysis with extended prose to force the next section into the right column.',
+    'LEFT-COL-P9 More left-column text describing experimental calibration procedures and measurement repeatability.',
+    'LEFT-COL-P10 Concluding the left column with a crisp transition before forcing an explicit column break.',
+    '\\newpage',
+    '',
+    '\\section{Right Column Experiments}',
+    'RIGHT-COL-P1 Line one of the right column stands directly opposite the left column across the center gutter.',
+    'RIGHT-COL-P2 Line two of the right column verifies strict column affinity even when clicking near the left edge.',
+    'RIGHT-COL-P3 Line three provides dense right-column typography parallel to the left-column paragraphs.',
+    'RIGHT-COL-P4 Line four validates anisotropic fallback distance so vertical gaps stay locked inside the right column.',
+    'RIGHT-COL-P5 Line five ensures that right-column clicks never accidentally jump to left-column source lines.',
+    'RIGHT-COL-P6 Line six extends the right column text block before presenting the single-column booktabs table.',
+    '',
+    '\\begin{table}[htbp]',
+    '  \\centering',
+    '  \\caption{Single-column booktabs performance summary across engines.}',
+    '  \\label{tab:single}',
+    '  \\begin{tabular}{lrr}',
+    '    \\toprule',
+    '    Engine & Latency (ms) & Accuracy \\\\',
+    '    \\midrule',
+    '    Tectonic & 0.14 & 99.8\\% \\\\',
+    '    XeLaTeX & 0.18 & 99.6\\% \\\\',
+    '    pdfLaTeX & 0.15 & 99.7\\% \\\\',
+    '    LuaLaTeX & 0.21 & 99.5\\% \\\\',
+    '    \\bottomrule',
+    '  \\end{tabular}',
+    '\\end{table}',
+    '',
+    'RIGHT-COL-P7 Post-table commentary in the right column discussing benchmark stability and throughput.',
+    'RIGHT-COL-P8 Additional right-column text to balance page one before moving to spanning two-column floats.',
+    '\\clearpage',
+    '',
+    '\\begin{figure*}[t]',
+    '  \\centering',
+    '  \\includegraphics[width=0.82\\textwidth,height=115pt]{plot_wide.png}',
+    '  \\caption{Full-width spanning figure across both columns testing cross-gutter unified block selection.}',
+    '  \\label{fig:wide}',
+    '\\end{figure*}',
+    '',
+    '\\begin{table*}[t]',
+    '  \\centering',
+    '  \\caption{Full-width spanning booktabs table comparing multi-column SyncTeX metrics.}',
+    '  \\label{tab:wide}',
+    '  \\begin{tabular}{lcccc}',
+    '    \\toprule',
+    '    Benchmark Scenario & Queries & Mean Latency & Column Lock & Block Coverage \\\\',
+    '    \\midrule',
+    '    Left/Right Gutter Edge & 200 & 0.05 ms & 100\\% & N/A \\\\',
+    '    Single-Column Figure & 50 & 0.03 ms & 100\\% & Full Image + Caption \\\\',
+    '    Spanning Figure* & 50 & 0.03 ms & Span & Full Width + Caption \\\\',
+    '    Single/Spanning Tables & 50 & 0.04 ms & 100\\% & Full Table + Rules \\\\',
+    '    \\bottomrule',
+    '  \\end{tabular}',
+    '\\end{table*}',
+    '',
+    '\\section{Page Two Left Column}',
+    'PAGE2-LEFT-1 First paragraph on page two beneath the spanning two-column floats in the left column.',
+    'PAGE2-LEFT-2 Second paragraph in page two left column providing clear two-column structure below floats.',
+    'PAGE2-LEFT-3 Third paragraph in page two left column adding vertical height to trigger column balance.',
+    '\\newpage',
+    '\\input{sections/subsec.tex}',
+    '\\end{document}',
+  ];
+  fs.writeFileSync(mainTwoColTex, mainLines.join('\n'), 'utf8');
+
+  const findMainLine = (needle) => {
+    const idx = mainLines.findIndex((l) => l.includes(needle));
+    assert(idx >= 0, `Could not find line containing: ${needle}`);
+    return idx + 1;
+  };
+  const findSubLine = (needle) => {
+    const idx = subTexLines.findIndex((l) => l.includes(needle));
+    assert(idx >= 0, `Could not find subfile line containing: ${needle}`);
+    return idx + 1;
+  };
+
+  console.log('Compiling two-column academic paper with real PNG images & booktabs...');
+  const res = await core.compileLatex({
+    projectRoot: twoColDir,
+    mainFile: mainTwoColTex,
+    engine: 'tectonic',
+  });
+  if (!res.success) {
+    console.error('Two-column compile log:\n', res.log.slice(-2500));
+    throw new Error(`Two-column paper compilation failed: ${res.errorMessage}`);
+  }
+  assert(res.hasSyncTex && res.synctexPath, 'Two-column compilation must produce valid SyncTeX');
+
+  const rawIndex = SyncTexIndex.fromFile(res.synctexPath, twoColDir);
+  const p1Layout = rawIndex.getPageLayout(1);
+  console.log('Detected Page 1 layout:', p1Layout);
+  assert(p1Layout && p1Layout.isTwoColumn, `Expected Page 1 to be detected as two-column: ${JSON.stringify(p1Layout)}`);
+  assert(
+    p1Layout.gutterRight > p1Layout.gutterLeft && p1Layout.gutterCenter > 220 && p1Layout.gutterCenter < 400,
+    `Unexpected Page 1 gutter coordinates: ${JSON.stringify(p1Layout)}`
+  );
+
+  // Locate key line ranges in paper.tex
+  const leftStart = findMainLine('\\section{Left Column Theory}');
+  const leftEnd = findMainLine('LEFT-COL-P10');
+  const rightStart = findMainLine('\\section{Right Column Experiments}');
+  const rightEnd = findMainLine('RIGHT-COL-P8');
+
+  const figStart = findMainLine('\\begin{figure}[htbp]');
+  const figImgLine = findMainLine('plot_single.png');
+  const figCapLine = findMainLine('\\caption{Single-column spectral');
+  const figEnd = mainLines.findIndex((l, idx) => idx >= figStart && l.includes('\\end{figure}')) + 1;
+
+  const tabStart = findMainLine('\\begin{table}[htbp]');
+  const tabCapLine = findMainLine('\\caption{Single-column booktabs');
+  const tabMidruleLine = mainLines.findIndex((l, idx) => idx >= tabStart && l.includes('\\midrule')) + 1;
+  const tabEnd = mainLines.findIndex((l, idx) => idx >= tabStart && l.includes('\\end{table}')) + 1;
+
+  const figStarStart = findMainLine('\\begin{figure*}[t]');
+  const figStarImgLine = findMainLine('plot_wide.png');
+  const figStarCapLine = findMainLine('\\caption{Full-width spanning figure');
+  const figStarEnd = mainLines.findIndex((l, idx) => idx >= figStarStart && l.includes('\\end{figure*}')) + 1;
+
+  const tabStarStart = findMainLine('\\begin{table*}[t]');
+  const tabStarCapLine = findMainLine('\\caption{Full-width spanning booktabs');
+  const tabStarMidruleLine = mainLines.findIndex((l, idx) => idx >= tabStarStart && l.includes('\\midrule')) + 1;
+  const tabStarEnd = mainLines.findIndex((l, idx) => idx >= tabStarStart && l.includes('\\end{table*}')) + 1;
+
+  // --- A. Left-column vs Right-column side-by-side affinity (including near-gutter clicks) ---
+  const leftLine1 = findMainLine('LEFT-COL-P1');
+  const leftLine4 = findMainLine('LEFT-COL-P4');
+  const rightLine1 = findMainLine('RIGHT-COL-P1');
+  const rightLine4 = findMainLine('RIGHT-COL-P4');
+
+  const fwdLeft1 = core.forwardSyncQuery(twoColDir, mainTwoColTex, leftLine1);
+  const fwdLeft4 = core.forwardSyncQuery(twoColDir, mainTwoColTex, leftLine4);
+  const fwdRight1 = core.forwardSyncQuery(twoColDir, mainTwoColTex, rightLine1);
+  const fwdRight4 = core.forwardSyncQuery(twoColDir, mainTwoColTex, rightLine4);
+  assert(fwdLeft1 && fwdLeft4 && fwdRight1 && fwdRight4, 'Forward sync for left/right column lines must succeed');
+  assert(
+    fwdLeft1.page === 1 && fwdRight1.page === 1,
+    `Expected left & right paragraphs side-by-side on page 1, got L=p${fwdLeft1.page}, R=p${fwdRight1.page}`
+  );
+
+  const leftRect1 = fwdLeft1.rects[0];
+  const leftRect4 = fwdLeft4.rects[0];
+  const rightRect1 = fwdRight1.rects[0];
+  const rightRect4 = fwdRight4.rects[0];
+
+  // Probe left column: center, near right edge, and just left of gutterCenter
+  const leftProbes = [
+    { label: 'left-center-1', x: leftRect1.x + leftRect1.width * 0.5, y: leftRect1.y + leftRect1.height * 0.5 },
+    { label: 'left-near-gutter-1', x: p1Layout.gutterLeft - 2, y: leftRect1.y + leftRect1.height * 0.5 },
+    { label: 'left-gutter-edge-1', x: p1Layout.gutterCenter - 1.5, y: leftRect1.y + leftRect1.height * 0.5 },
+    { label: 'left-near-gutter-4', x: p1Layout.gutterLeft - 1, y: leftRect4.y + leftRect4.height * 0.5 },
+    { label: 'left-gutter-edge-4', x: p1Layout.gutterCenter - 1, y: leftRect4.y + leftRect4.height * 0.5 },
+  ];
+  for (const p of leftProbes) {
+    const inv = core.inverseSyncQuery(twoColDir, 1, p.x, p.y);
+    assert(inv !== null, `Left probe ${p.label} returned null`);
+    assert(
+      inv.line >= leftStart && inv.line <= leftEnd,
+      `Left probe ${p.label} at (${p.x.toFixed(1)}, ${p.y.toFixed(1)}) jumped out of left column [${leftStart}..${leftEnd}] to L${inv.line}!`
+    );
+  }
+
+  // Probe right column: center, near left edge, and just right of gutterCenter
+  const rightProbes = [
+    { label: 'right-center-1', x: rightRect1.x + rightRect1.width * 0.5, y: rightRect1.y + rightRect1.height * 0.5 },
+    { label: 'right-near-gutter-1', x: p1Layout.gutterRight + 2, y: rightRect1.y + rightRect1.height * 0.5 },
+    { label: 'right-gutter-edge-1', x: p1Layout.gutterCenter + 1.5, y: rightRect1.y + rightRect1.height * 0.5 },
+    { label: 'right-near-gutter-4', x: p1Layout.gutterRight + 1, y: rightRect4.y + rightRect4.height * 0.5 },
+    { label: 'right-gutter-edge-4', x: p1Layout.gutterCenter + 1, y: rightRect4.y + rightRect4.height * 0.5 },
+  ];
+  for (const p of rightProbes) {
+    const inv = core.inverseSyncQuery(twoColDir, 1, p.x, p.y);
+    assert(inv !== null, `Right probe ${p.label} returned null`);
+    assert(
+      inv.line >= rightStart && inv.line <= rightEnd,
+      `Right probe ${p.label} at (${p.x.toFixed(1)}, ${p.y.toFixed(1)}) jumped out of right column [${rightStart}..${rightEnd}] to L${inv.line}!`
+    );
+  }
+  console.log('Two-column left/right & near-gutter affinity checks passed (10/10 probes, 0 cross-column jumps).');
+
+  // --- B. Forward sync on figure, figure*, table, table* ---
+  const verifyUnifiedBlockResult = (resObj, expected, label) => {
+    assert(resObj !== null, `${label}: returned null`);
+    assert(resObj.blockRange, `${label}: missing blockRange (${JSON.stringify(resObj)})`);
+    assert(
+      resObj.blockRange.startLine === expected.startLine &&
+        resObj.blockRange.endLine === expected.endLine &&
+        resObj.blockRange.kind === expected.kind &&
+        resObj.blockRange.envName === expected.envName,
+      `${label}: blockRange mismatch. Expected ${JSON.stringify(expected)}, got ${JSON.stringify(resObj.blockRange)}`
+    );
+    const rects = resObj.rects ?? (resObj.rect ? [resObj.rect] : []);
+    assert(rects.length >= 1, `${label}: missing unified rect(s)`);
+    const r = rects[0];
+    assert(r.kind === expected.kind, `${label}: rect.kind=${r.kind}, expected ${expected.kind}`);
+    if (expected.minHeight) {
+      assert(
+        r.height >= expected.minHeight,
+        `${label}: unified rect height ${r.height.toFixed(1)}pt < min ${expected.minHeight}pt (truncated!)`
+      );
+    }
+    if (expected.minWidth) {
+      assert(
+        r.width >= expected.minWidth,
+        `${label}: unified rect width ${r.width.toFixed(1)}pt < min ${expected.minWidth}pt`
+      );
+    }
+    return r;
+  };
+
+  const figExpected = { startLine: figStart, endLine: figEnd, kind: 'figure', envName: 'figure', minHeight: 110, minWidth: 140 };
+  const figFwdBegin = verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, figStart), figExpected, 'Fwd \\begin{figure}');
+  const figFwdImg = verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, figImgLine), figExpected, 'Fwd \\includegraphics');
+  const figFwdCap = verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, figCapLine), figExpected, 'Fwd \\caption (figure)');
+  assert(
+    Math.abs(figFwdBegin.y - figFwdImg.y) < 1 && Math.abs(figFwdBegin.height - figFwdCap.height) < 1,
+    'All lines inside figure must forward-sync to the identical unified rect'
+  );
+
+  const tabExpected = { startLine: tabStart, endLine: tabEnd, kind: 'table', envName: 'table', minHeight: 65, minWidth: 120 };
+  const tabFwdBegin = verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, tabStart), tabExpected, 'Fwd \\begin{table}');
+  verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, tabCapLine), tabExpected, 'Fwd \\caption (table)');
+  verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, tabMidruleLine), tabExpected, 'Fwd \\midrule (table)');
+  verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, tabEnd), tabExpected, 'Fwd \\end{table}');
+
+  const figStarExpected = { startLine: figStarStart, endLine: figStarEnd, kind: 'figure', envName: 'figure*', minHeight: 110, minWidth: 280 };
+  const figStarRect = verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, figStarStart), figStarExpected, 'Fwd \\begin{figure*}');
+  verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, figStarImgLine), figStarExpected, 'Fwd \\includegraphics (figure*)');
+  verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, figStarCapLine), figStarExpected, 'Fwd \\caption (figure*)');
+
+  const tabStarExpected = { startLine: tabStarStart, endLine: tabStarEnd, kind: 'table', envName: 'table*', minHeight: 65, minWidth: 280 };
+  const tabStarRect = verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, tabStarStart), tabStarExpected, 'Fwd \\begin{table*}');
+  verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, tabStarMidruleLine), tabStarExpected, 'Fwd \\midrule (table*)');
+  verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, tabStarCapLine), tabStarExpected, 'Fwd \\caption (table*)');
+  verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, tabStarEnd), tabStarExpected, 'Fwd \\end{table*}');
+
+  console.log('Whole-block forward sync passed:', {
+    figureRect: `${figFwdBegin.width.toFixed(1)}x${figFwdBegin.height.toFixed(1)}pt p${figFwdBegin.page}`,
+    tableRect: `${tabFwdBegin.width.toFixed(1)}x${tabFwdBegin.height.toFixed(1)}pt p${tabFwdBegin.page}`,
+    figureStarRect: `${figStarRect.width.toFixed(1)}x${figStarRect.height.toFixed(1)}pt p${figStarRect.page}`,
+    tableStarRect: `${tabStarRect.width.toFixed(1)}x${tabStarRect.height.toFixed(1)}pt p${tabStarRect.page}`,
+  });
+
+  // --- C. Inverse sync clicks across single-column figure (image center, top-left, bottom-right, caption) ---
+  const figClickPoints = [
+    { label: 'figure image center', x: figFwdBegin.x + figFwdBegin.width * 0.5, y: figFwdBegin.y + figFwdBegin.height * 0.4 },
+    { label: 'figure image top-left', x: figFwdBegin.x + 8, y: figFwdBegin.y + 8 },
+    { label: 'figure image bottom-right', x: figFwdBegin.x + figFwdBegin.width - 8, y: figFwdBegin.y + figFwdBegin.height * 0.72 },
+    { label: 'figure caption', x: figFwdBegin.x + figFwdBegin.width * 0.5, y: figFwdBegin.y + figFwdBegin.height - 6 },
+  ];
+  for (const pt of figClickPoints) {
+    const inv = core.inverseSyncQuery(twoColDir, figFwdBegin.page, pt.x, pt.y);
+    verifyUnifiedBlockResult(inv, figExpected, `Inv ${pt.label}`);
+    assert(inv.line === figStart && inv.endLine === figEnd, `Inv ${pt.label} line/endLine mismatch: ${inv.line}..${inv.endLine}`);
+  }
+
+  // --- D. Inverse sync clicks across spanning figure* (left, center/gutter, right, caption) ---
+  const figStarClickPoints = [
+    { label: 'figure* left', x: figStarRect.x + 20, y: figStarRect.y + figStarRect.height * 0.4 },
+    { label: 'figure* center/gutter', x: figStarRect.x + figStarRect.width * 0.5, y: figStarRect.y + figStarRect.height * 0.45 },
+    { label: 'figure* right', x: figStarRect.x + figStarRect.width - 20, y: figStarRect.y + figStarRect.height * 0.4 },
+    { label: 'figure* caption', x: figStarRect.x + figStarRect.width * 0.5, y: figStarRect.y + figStarRect.height - 6 },
+  ];
+  for (const pt of figStarClickPoints) {
+    const inv = core.inverseSyncQuery(twoColDir, figStarRect.page, pt.x, pt.y);
+    verifyUnifiedBlockResult(inv, figStarExpected, `Inv ${pt.label}`);
+    assert(inv.line === figStarStart && inv.endLine === figStarEnd, `Inv ${pt.label} line/endLine mismatch`);
+  }
+
+  // --- E. Inverse sync clicks across single-column table & spanning table* (caption, cells, rules/whitespace) ---
+  const tabClickPoints = [
+    { label: 'table caption', x: tabFwdBegin.x + tabFwdBegin.width * 0.5, y: tabFwdBegin.y + 8 },
+    { label: 'table rule/whitespace', x: tabFwdBegin.x + tabFwdBegin.width * 0.5, y: tabFwdBegin.y + tabFwdBegin.height * 0.48 },
+    { label: 'table cell left', x: tabFwdBegin.x + 20, y: tabFwdBegin.y + tabFwdBegin.height * 0.72 },
+    { label: 'table cell right', x: tabFwdBegin.x + tabFwdBegin.width - 15, y: tabFwdBegin.y + tabFwdBegin.height - 8 },
+  ];
+  for (const pt of tabClickPoints) {
+    const inv = core.inverseSyncQuery(twoColDir, tabFwdBegin.page, pt.x, pt.y);
+    verifyUnifiedBlockResult(inv, tabExpected, `Inv ${pt.label}`);
+    assert(inv.line === tabStart && inv.endLine === tabEnd, `Inv ${pt.label} line/endLine mismatch`);
+  }
+
+  const tabStarClickPoints = [
+    { label: 'table* caption', x: tabStarRect.x + tabStarRect.width * 0.5, y: tabStarRect.y + 8 },
+    { label: 'table* center/gutter', x: tabStarRect.x + tabStarRect.width * 0.5, y: tabStarRect.y + tabStarRect.height * 0.55 },
+    { label: 'table* left cell', x: tabStarRect.x + 25, y: tabStarRect.y + tabStarRect.height * 0.75 },
+    { label: 'table* right cell', x: tabStarRect.x + tabStarRect.width - 25, y: tabStarRect.y + tabStarRect.height - 8 },
+  ];
+  for (const pt of tabStarClickPoints) {
+    const inv = core.inverseSyncQuery(twoColDir, tabStarRect.page, pt.x, pt.y);
+    verifyUnifiedBlockResult(inv, tabStarExpected, `Inv ${pt.label}`);
+    assert(inv.line === tabStarStart && inv.endLine === tabStarEnd, `Inv ${pt.label} line/endLine mismatch`);
+  }
+  console.log('Whole-block inverse sync checks passed (16/16 figure/table/figure*/table* probes).');
+
+  // --- F. Multi-file \input + standalone \includegraphics ---
+  const subParaLine = findSubLine('SUBFILE-PARA-MARKER');
+  const subImgLine = findSubLine('plot_inline.png');
+  const fwdSubPara = core.forwardSyncQuery(twoColDir, subTexPath, subParaLine);
+  assert(fwdSubPara && fwdSubPara.rects.length > 0, 'Forward sync on \\input subfile paragraph failed');
+  const subParaRect = fwdSubPara.rects[0];
+  const invSubPara = core.inverseSyncQuery(
+    twoColDir,
+    subParaRect.page,
+    subParaRect.x + subParaRect.width * 0.5,
+    subParaRect.y + subParaRect.height * 0.5
+  );
+  assert(
+    invSubPara && path.resolve(invSubPara.file).toLowerCase() === path.resolve(subTexPath).toLowerCase(),
+    `Inverse sync on subfile paragraph returned wrong file: ${JSON.stringify(invSubPara)}`
+  );
+
+  const standaloneExpected = { startLine: subImgLine, endLine: subImgLine, kind: 'figure', envName: 'includegraphics', minHeight: 80 };
+  const fwdStandalone = verifyUnifiedBlockResult(
+    core.forwardSyncQuery(twoColDir, subTexPath, subImgLine),
+    standaloneExpected,
+    'Fwd standalone \\includegraphics in subfile'
+  );
+  const invStandalone = core.inverseSyncQuery(
+    twoColDir,
+    fwdStandalone.page,
+    fwdStandalone.x + fwdStandalone.width * 0.5,
+    fwdStandalone.y + fwdStandalone.height * 0.5
+  );
+  verifyUnifiedBlockResult(invStandalone, standaloneExpected, 'Inv standalone \\includegraphics in subfile');
+  assert(
+    path.resolve(invStandalone.file).toLowerCase() === path.resolve(subTexPath).toLowerCase(),
+    `Standalone image inverse sync returned wrong file: ${invStandalone.file}`
+  );
+  console.log('Multi-file \\input & standalone \\includegraphics SyncTeX checks passed.');
+
+  // --- G. Performance benchmark: 200 inverse sync queries across the two-column PDF ---
+  const queryPoints = [];
+  for (let i = 0; i < 200; i++) {
+    const page = (i % 2) + 1;
+    const x = 60 + ((i * 37) % 480);
+    const y = 70 + ((i * 53) % 640);
+    queryPoints.push({ page, x, y });
+  }
+  const t0 = performance.now();
+  let hits = 0;
+  for (const q of queryPoints) {
+    if (core.inverseSyncQuery(twoColDir, q.page, q.x, q.y)) hits++;
+  }
+  const totalMs = performance.now() - t0;
+  const avgMs = totalMs / queryPoints.length;
+  console.log(`Inverse sync perf (200 queries): total=${totalMs.toFixed(2)}ms, avg=${avgMs.toFixed(4)}ms/query, hits=${hits}/200`);
+  assert(avgMs < 2.0, `Inverse sync average latency ${avgMs.toFixed(3)}ms exceeded 2.0ms budget`);
+
+  // --- H. Cache-miss lazy disk reload test ---
+  core.clearSyncCache(twoColDir);
+  const reloadedInv = core.inverseSyncQuery(
+    twoColDir,
+    figFwdBegin.page,
+    figFwdBegin.x + figFwdBegin.width * 0.5,
+    figFwdBegin.y + figFwdBegin.height * 0.4
+  );
+  verifyUnifiedBlockResult(reloadedInv, figExpected, 'Cache-miss lazy reload inverseSync');
+
+  core.clearSyncCache(twoColDir);
+  const reloadedFwd = core.forwardSyncQuery(twoColDir, mainTwoColTex, tabMidruleLine);
+  verifyUnifiedBlockResult(reloadedFwd, tabExpected, 'Cache-miss lazy reload forwardSync');
+  console.log('Cache-miss lazy SyncTeX disk reload checks passed (inverse + forward).');
+}
+
+await verifyTwoColumnAndBlockSyncTex();
 await verifyProjectManager();
 
 console.log('ALL CORE VERIFICATIONS PASSED!');
