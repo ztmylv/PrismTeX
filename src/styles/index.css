@@ -594,6 +594,15 @@ body,
   --synctex-pdf-block-glow: rgba(99, 102, 241, 0.30);
 }
 
+.synctex-highlight-block[data-sync-kind="equation"] {
+  --synctex-pdf-block-bg-peak: rgba(13, 148, 136, 0.13);
+  --synctex-pdf-block-bg-hold: rgba(13, 148, 136, 0.072);
+  --synctex-pdf-block-border: rgba(13, 148, 136, 0.90);
+  --synctex-pdf-block-corner: #0d9488;
+  --synctex-pdf-block-halo: rgba(20, 184, 166, 0.22);
+  --synctex-pdf-block-glow: rgba(20, 184, 166, 0.32);
+}
+
 .synctex-highlight-block-dark {
   --synctex-pdf-block-bg-peak: rgba(56, 189, 248, 0.16);
   --synctex-pdf-block-bg-hold: rgba(56, 189, 248, 0.095);
@@ -610,6 +619,15 @@ body,
   --synctex-pdf-block-corner: #c7d2fe;
   --synctex-pdf-block-halo: rgba(129, 140, 248, 0.26);
   --synctex-pdf-block-glow: rgba(129, 140, 248, 0.36);
+}
+
+.synctex-highlight-block-dark[data-sync-kind="equation"] {
+  --synctex-pdf-block-bg-peak: rgba(45, 212, 191, 0.16);
+  --synctex-pdf-block-bg-hold: rgba(45, 212, 191, 0.095);
+  --synctex-pdf-block-border: rgba(94, 234, 212, 0.94);
+  --synctex-pdf-block-corner: #99f6e4;
+  --synctex-pdf-block-halo: rgba(45, 212, 191, 0.26);
+  --synctex-pdf-block-glow: rgba(45, 212, 191, 0.36);
 }
 
 .synctex-corner {
@@ -680,6 +698,11 @@ body,
   border-color: rgba(199, 210, 254, 0.55);
 }
 
+.synctex-highlight-block[data-sync-kind="equation"] .synctex-block-badge {
+  background: rgba(17, 94, 89, 0.88);
+  border-color: rgba(153, 246, 228, 0.55);
+}
+
 .synctex-highlight-block-dark .synctex-block-badge {
   color: #f0f9ff;
   background: rgba(14, 116, 144, 0.86);
@@ -693,6 +716,12 @@ body,
   color: #eef2ff;
   background: rgba(67, 56, 202, 0.86);
   border-color: rgba(199, 210, 254, 0.72);
+}
+
+.synctex-highlight-block-dark[data-sync-kind="equation"] .synctex-block-badge {
+  color: #f0fdfa;
+  background: rgba(15, 118, 110, 0.88);
+  border-color: rgba(153, 246, 228, 0.72);
 }
 
 /* SyncTeX highlight flash on CodeMirror line — crisp beacon bar + double pulse */
@@ -869,12 +898,28 @@ body,
   --synctex-block-rail: #818cf8;
 }
 
+.cm-synctex-block-line[data-sync-kind="equation"] {
+  --synctex-block-bg-peak: rgba(45, 212, 191, 0.21);
+  --synctex-block-bg-dip: rgba(45, 212, 191, 0.11);
+  --synctex-block-bg-hold: rgba(45, 212, 191, 0.14);
+  --synctex-block-border: rgba(94, 234, 212, 0.62);
+  --synctex-block-rail: #2dd4bf;
+}
+
 [data-theme="light"] .cm-synctex-block-line[data-sync-kind="table"] {
   --synctex-block-bg-peak: rgba(79, 70, 229, 0.14);
   --synctex-block-bg-dip: rgba(79, 70, 229, 0.08);
   --synctex-block-bg-hold: rgba(79, 70, 229, 0.10);
   --synctex-block-border: rgba(79, 70, 229, 0.54);
   --synctex-block-rail: #4f46e5;
+}
+
+[data-theme="light"] .cm-synctex-block-line[data-sync-kind="equation"] {
+  --synctex-block-bg-peak: rgba(13, 148, 136, 0.14);
+  --synctex-block-bg-dip: rgba(13, 148, 136, 0.08);
+  --synctex-block-bg-hold: rgba(13, 148, 136, 0.10);
+  --synctex-block-border: rgba(13, 148, 136, 0.54);
+  --synctex-block-rail: #0d9488;
 }
 
 .cm-synctex-block-start {

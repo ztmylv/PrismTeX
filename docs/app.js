@@ -99,7 +99,7 @@
      2. Bilingual Copy (ZH / EN)
      ======================================================================== */
   let currentLang = 'zh';
-  let activeVersion = 'v1.5.0';
+  let activeVersion = 'v1.5.1';
 
   const I18N = {
     zh: {
@@ -108,15 +108,15 @@
       'nav.presets': '光影预设',
       'nav.download': '下载',
       'nav.cta': '下载',
-      'hero.eyebrow': `${activeVersion} 发布 · 双栏空间索引与图表整块一体化跳转`,
+      'hero.eyebrow': `${activeVersion} 发布 · 双栏空间索引与图表公式整块一体化跳转`,
       'hero.title1': '以光影重塑',
       'hero.title2': '安静而精准的 LaTeX 创作空间',
       'hero.sub':
-        'PrismTeX 是一款遵循 Liquid Glass 空间层次的桌面端 LaTeX 编辑器。无闪烁实时 PDF 预览、0.01ms 双栏纯 TypeScript SyncTeX、图片表格整块框选、MathLive 公式工坊与 3D 磨砂档案柜融为一体。',
+        'PrismTeX 是一款遵循 Liquid Glass 空间层次的桌面端 LaTeX 编辑器。无闪烁实时 PDF 预览、0.01ms 双栏纯 TypeScript SyncTeX、图片表格与公式整块框选、MathLive 公式工坊与 3D 磨砂档案柜融为一体。',
       'hero.download': `下载 Windows 安装包 (${activeVersion})`,
       'hero.source': '浏览 GitHub 源码',
       'hero.meta': 'Windows 10/11 x64 · 内置一键安装 Tectonic · 离线字体与本地存储 · 自动更新',
-      'wb.hint': '直接点击右侧双栏论文中的段落、Figure 1 或 Table 1，体验整块框选与双向光束跳转',
+      'wb.hint': '直接点击右侧双栏论文中的段落、Figure 1、Table 1 或公式块，体验整块框选与双向光束跳转',
       'wb.invert': '护眼反色',
       'metric.1': '双栏空间索引反查均值，千节点论文瞬时响应',
       'metric.2': '栏缝同栏亲和判定，彻底杜绝双栏跨栏误跳',
@@ -125,9 +125,9 @@
       'craft.title': '每一处细节，都为学术写作而克制打磨',
       'craft.desc':
         '拒绝繁杂工具栏与视觉噪音。正文和 PDF 保持光学绝对平直清晰，只把折射光影留给最轻盈的浮动层与物理反馈。',
-      'card1.title': '图片与表格整块一体化框选',
+      'card1.title': '图片、表格与公式整块一体化框选',
       'card1.copy':
-        '零外部 CLI 纯 TypeScript 解析器，自动识别 figure / figure* / table / table* / tabular / tikzpicture 与独立插图。无论点击图片中心空白、表格横线还是图注，均将整块完整框选并直达整个代码块。',
+        '零外部 CLI 纯 TypeScript 解析器，自动识别 figure / figure* / table / table* / tabular / equation / align / \\[...\\] 与独立插图。无论点击图片中心空白、表格横线还是公式任意位置，均将整块完整框选并直达整个代码块。',
       'card2.title': '悬浮所见即所得公式工坊',
       'card2.copy':
         '双击渲染公式或按 Ctrl+Shift+M 呼出无遮罩悬浮窗口。内置离线字体、智能快捷符号、可视化矩阵编辑以及“指哪插哪”点选插入模式。',
@@ -166,7 +166,7 @@
       'hero.download': `Download for Windows (${activeVersion})`,
       'hero.source': 'Explore on GitHub',
       'hero.meta': 'Windows 10/11 x64 · One-Click Managed Tectonic · Offline Fonts · Auto-Updates',
-      'wb.hint': 'Click any paragraph, Figure 1, or Table 1 on the two-column PDF to try whole-block SyncTeX',
+      'wb.hint': 'Click any paragraph, Figure 1, Table 1, or Equation (1) on the two-column PDF to try whole-block SyncTeX',
       'wb.invert': 'Dark Invert',
       'metric.1': 'Average two-column spatial SyncTeX inverse lookup latency',
       'metric.2': 'Column-affinity gutter lock eliminates cross-column mis-jumps',
@@ -175,9 +175,9 @@
       'craft.title': 'Restrained Craftsmanship Built for Research',
       'craft.desc':
         'No bloated toolbars or visual glare. Source code and PDF canvas stay optically flat and razor-sharp, reserving refraction for lightweight floating chrome.',
-      'card1.title': 'Whole-Block Figure & Table Selection',
+      'card1.title': 'Whole-Block Figure, Table & Equation Selection',
       'card1.copy':
-        'Zero-CLI pure TypeScript parser unifying figure, figure*, table, table*, tabular, tikzpicture, and standalone graphics. Click inside an image, rule, or caption to frame the entire float and jump straight to its full LaTeX block.',
+        'Zero-CLI pure TypeScript parser unifying figure, figure*, table, table*, tabular, equation, align, \\[...\\], and standalone graphics. Click inside an image, rule, caption, or equation to frame the entire block and jump straight to its full LaTeX code.',
       'card2.title': 'Floating WYSIWYG Formula Studio',
       'card2.copy':
         'Double-click any rendered equation or press Ctrl+Shift+M for a non-blocking MathLive window with offline fonts, smart shortcuts, live matrix row/column editing, and click-to-insert targeting.',
@@ -270,6 +270,7 @@
     figure: { zh: '整块框选 · Figure 1 (L16–L21)', en: 'Whole Block · Figure 1 (L16–L21)', isBlock: true },
     table: { zh: '整块框选 · Table 1 (L23–L30)', en: 'Whole Block · Table 1 (L23–L30)', isBlock: true },
     method: { zh: '右栏正文 · L32–L34 · 0.01ms', en: 'Right Column · L32–L34 · 0.01ms', isBlock: false },
+    equation: { zh: '公式整块 · Equation (1) (L35–L37)', en: 'Equation Block · Eq. (1) (L35–L37)', isBlock: true, isEq: true },
   };
 
   const wbBody = document.getElementById('wb-body');
@@ -355,7 +356,7 @@
       el.classList.remove('is-active-line', 'is-active-block');
     });
     document.querySelectorAll('.code-line').forEach((el) => {
-      el.classList.remove('is-sync-line', 'is-sync-block', 'is-sync-block-start', 'is-sync-block-end');
+      el.classList.remove('is-sync-line', 'is-sync-block', 'is-sync-block-eq', 'is-sync-block-start', 'is-sync-block-end');
     });
 
     // Highlight PDF target
@@ -369,6 +370,7 @@
     codeLines.forEach((lineEl, idx) => {
       if (meta.isBlock) {
         lineEl.classList.add('is-sync-block');
+        if (meta.isEq) lineEl.classList.add('is-sync-block-eq');
         if (idx === 0) lineEl.classList.add('is-sync-block-start');
         if (idx === codeLines.length - 1) lineEl.classList.add('is-sync-block-end');
       } else {
@@ -489,7 +491,7 @@
       if (!data || !data.tag_name) return;
 
       activeVersion = data.tag_name;
-      I18N.zh['hero.eyebrow'] = `${activeVersion} 发布 · 双栏空间索引与图表整块一体化跳转`;
+      I18N.zh['hero.eyebrow'] = `${activeVersion} 发布 · 双栏空间索引与图表公式整块一体化跳转`;
       I18N.zh['hero.download'] = `下载 Windows 安装包 (${activeVersion})`;
       I18N.zh['dl.btn'] = `下载 PrismTeX Setup (${activeVersion})`;
       I18N.en['hero.eyebrow'] = `${activeVersion} Released · Two-Column Spatial Index & Whole-Block SyncTeX`;

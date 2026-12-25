@@ -59,12 +59,13 @@ interface ClickRippleState {
 }
 
 function isWholeBlockKind(kind?: SyncBlockKind): kind is Exclude<SyncBlockKind, 'line'> {
-  return kind === 'figure' || kind === 'table' || kind === 'block';
+  return kind === 'figure' || kind === 'table' || kind === 'equation' || kind === 'block';
 }
 
 const BLOCK_KIND_LABELS: Record<Exclude<SyncBlockKind, 'line'>, string> = {
   figure: '图 · Figure',
   table: '表 · Table',
+  equation: '公式 · Equation',
   block: '区块 · Block',
 };
 

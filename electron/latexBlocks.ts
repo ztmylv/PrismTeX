@@ -53,6 +53,25 @@ const TABLE_ENVS = new Set([
   'subtable',
 ]);
 
+const EQUATION_ENVS = new Set([
+  'equation',
+  'equation*',
+  'align',
+  'align*',
+  'alignat',
+  'alignat*',
+  'flalign',
+  'flalign*',
+  'gather',
+  'gather*',
+  'multline',
+  'multline*',
+  'eqnarray',
+  'eqnarray*',
+  'displaymath',
+  'subequations',
+]);
+
 const OTHER_BLOCK_ENVS = new Set([
   'algorithm',
   'algorithm*',
@@ -70,8 +89,17 @@ const VERBATIM_ENVS = new Set([
 function classifyEnvironment(envName: string): StructuralBlockKind | null {
   if (FIGURE_ENVS.has(envName)) return 'figure';
   if (TABLE_ENVS.has(envName)) return 'table';
+  if (EQUATION_ENVS.has(envName)) return 'equation';
   if (OTHER_BLOCK_ENVS.has(envName)) return 'block';
   return null;
+}
+
+function isEscapedAt(line: string, index: number): boolean {
+  let backslashes = 0;
+  for (let i = index - 1; i >= 0 && line[i] === '\\'; i--) {
+    backslashes++;
+  }
+  return backslashes % 2 === 1;
 }
 
 function normalizeCacheKey(filePath: string): string {
@@ -193,7 +221,10 @@ function findIncludeGraphicsEndLine(cleanLines: string[], startLineIdx: number, 
 /**
  * Parse a LaTeX source string into non-overlapping top-level structural blocks.
  * Nested inner structures (e.g. `tabular` inside `table`, `\includegraphics`/`subfigure`/`tikzpicture`
- * inside `figure`) are lifted to their outermost enclosing structural block.
+ * inside `figure`, or `align`/`equation` inside `subequations` or floats) are lifted to their
+ * outermost enclosing structural block. Standalone display math (`\[...\]`, `$$...$$`, and
+ * `equation`/`align`/`gather`/`multline`/`eqnarray`/`displaymath`/`subequations`) is classified
+ * as `kind: 'equation'`.
  */
 export function parseLatexBlocks(content: string): LatexBlock[] {
   const rawLines = content.split(/\r?\n/);
@@ -202,8 +233,9 @@ export function parseLatexBlocks(content: string): LatexBlock[] {
   const stack: EnvStackEntry[] = [];
   let activeStructuralDepth = 0;
   let verbatimEnv: string | null = null;
+  let openDisplayMath: { delim: '\\[' | '$$'; startLine: number } | null = null;
 
-  const envTokenRe = /\\(begin|end)\s*\{([^}]+)\}|\\includegraphics(?![A-Za-z@])/g;
+  const tokenRe = /\\(begin|end)\s*\{([^}]+)\}|\\includegraphics(?![A-Za-z@])|\\\[|\\\]|\$\$/g;
 
   for (let i = 0; i < cleanLines.length; i++) {
     const lineNo = i + 1;
@@ -218,15 +250,51 @@ export function parseLatexBlocks(content: string): LatexBlock[] {
       continue;
     }
 
-    envTokenRe.lastIndex = 0;
+    tokenRe.lastIndex = 0;
     let match: RegExpExecArray | null;
-    while ((match = envTokenRe.exec(line)) !== null) {
+    while ((match = tokenRe.exec(line)) !== null) {
       const full = match[0];
+      const idx = match.index;
+
+      // Ignore escaped tokens: e.g. `\\[6pt]` is a line break with optional arg, not display math `\[`
+      if (isEscapedAt(line, idx)) {
+        continue;
+      }
+
+      // If currently inside `\[ ... \]` or `$$ ... $$`, wait strictly for its matching close delimiter
+      if (openDisplayMath) {
+        if (
+          (openDisplayMath.delim === '\\[' && full === '\\]') ||
+          (openDisplayMath.delim === '$$' && full === '$$')
+        ) {
+          blocks.push({
+            startLine: openDisplayMath.startLine,
+            endLine: lineNo,
+            kind: 'equation',
+            envName: openDisplayMath.delim === '\\[' ? '\\[...\\]' : '$$...$$',
+          });
+          openDisplayMath = null;
+        }
+        continue;
+      }
+
+      // Opening standalone display math delimiters outside any enclosing structural block
+      if (full === '\\[' || full === '$$') {
+        if (activeStructuralDepth === 0) {
+          openDisplayMath = { delim: full, startLine: lineNo };
+        }
+        continue;
+      }
+
+      // Unmatched `\]` outside display math
+      if (full === '\\]') {
+        continue;
+      }
 
       // Standalone \includegraphics outside any enclosing structural block
       if (full.startsWith('\\includegraphics')) {
         if (activeStructuralDepth === 0) {
-          const endLine = findIncludeGraphicsEndLine(cleanLines, i, match.index + full.length);
+          const endLine = findIncludeGraphicsEndLine(cleanLines, i, idx + full.length);
           blocks.push({
             startLine: lineNo,
             endLine: Math.max(lineNo, endLine),
@@ -242,13 +310,13 @@ export function parseLatexBlocks(content: string): LatexBlock[] {
 
       if (cmd === 'begin') {
         if (VERBATIM_ENVS.has(envName)) {
-          const restOfLine = line.slice(match.index + full.length);
+          const restOfLine = line.slice(idx + full.length);
           const sameLineEnd = restOfLine.indexOf(`\\end{${envName}}`);
           if (sameLineEnd === -1) {
             verbatimEnv = envName;
             break;
           }
-          envTokenRe.lastIndex = match.index + full.length + sameLineEnd + `\\end{${envName}}`.length;
+          tokenRe.lastIndex = idx + full.length + sameLineEnd + `\\end{${envName}}`.length;
           continue;
         }
         const kind = classifyEnvironment(envName);

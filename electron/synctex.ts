@@ -94,7 +94,21 @@ interface PageBlock {
 }
 
 const BAND_HEIGHT = 24;
-const SPLITTABLE_BLOCK_ENVS = new Set(['longtable', 'supertabular', 'xtabular']);
+const SPLITTABLE_BLOCK_ENVS = new Set([
+  'longtable',
+  'supertabular',
+  'xtabular',
+  'align',
+  'align*',
+  'alignat',
+  'alignat*',
+  'flalign',
+  'flalign*',
+  'gather',
+  'gather*',
+  'multline',
+  'multline*',
+]);
 
 function normalizePathKey(filePath: string): string {
   const resolved = path.resolve(filePath).replace(/\\/g, '/');
@@ -1113,8 +1127,50 @@ export class SyncTexIndex {
       const validNodes = bucket.nodes.filter(
         (n) => !(n.isBox && n.width > pageWidth * 0.92 && n.height > pageHeight * 0.85)
       );
-      const usable = validNodes.length > 0 ? validNodes : bucket.nodes;
+      let usable = validNodes.length > 0 ? validNodes : bucket.nodes;
       if (usable.length === 0) continue;
+
+      // TeX often emits the preceding paragraph's final line / abovedisplayskip glue on an equation's
+      // opening line (`\begin{equation}`, `\[`, `$$`) when there is no blank line before it.
+      // Exclude stray startLine nodes that sit strictly above the actual displayed formula body.
+      if (bucket.block.kind === 'equation') {
+        if (bucket.block.endLine > bucket.block.startLine) {
+          const bodyNodes = usable.filter((n) => n.line > bucket.block.startLine);
+          if (bodyNodes.length > 0) {
+            let bodyMinY = Infinity;
+            let bodyMaxY = -Infinity;
+            for (const bn of bodyNodes) {
+              if (bn.y < bodyMinY) bodyMinY = bn.y;
+              if (bn.y + bn.height > bodyMaxY) bodyMaxY = bn.y + bn.height;
+            }
+            const filtered = usable.filter(
+              (n) =>
+                n.line > bucket.block.startLine ||
+                (n.y + n.height >= bodyMinY - 10 && n.y <= bodyMaxY + 10)
+            );
+            if (filtered.length > 0) usable = filtered;
+          }
+        } else if (bucket.block.startLine > 1) {
+          // Single-line display math (`\[ ... \]` or `$$ ... $$`): drop stray preceding-line glue
+          // overlapping the prose line directly above if lower equation nodes exist.
+          const prevLineNodes = this.nodesByTagLine.get(`${bucket.tag}:${bucket.block.startLine - 1}`);
+          if (prevLineNodes && prevLineNodes.length > 0) {
+            const prevOnPage = prevLineNodes.filter((n) => n.page === bucket.page && !n.isLayoutContainer);
+            if (prevOnPage.length > 0) {
+              let prevMinY = Infinity;
+              let prevMaxY = -Infinity;
+              for (const pn of prevOnPage) {
+                if (pn.y < prevMinY) prevMinY = pn.y;
+                if (pn.y + pn.height > prevMaxY) prevMaxY = pn.y + pn.height;
+              }
+              const nonOverlapping = usable.filter(
+                (n) => n.y >= prevMaxY - 1 || n.y + n.height <= prevMinY + 1
+              );
+              if (nonOverlapping.length > 0) usable = nonOverlapping;
+            }
+          }
+        }
+      }
 
       let rects: SyncTexRect[];
 

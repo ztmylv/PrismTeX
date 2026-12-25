@@ -48,7 +48,7 @@ export interface CompileResult {
   errorMessage?: string;
 }
 
-export type SyncBlockKind = 'line' | 'figure' | 'table' | 'block';
+export type SyncBlockKind = 'line' | 'figure' | 'table' | 'equation' | 'block';
 
 export interface SyncBlockRange {
   startLine: number;

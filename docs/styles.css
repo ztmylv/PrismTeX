@@ -987,12 +987,54 @@ button {
   border-bottom: 1.4px solid #0f172a;
 }
 
+.pdf-target[data-kind="equation"].is-active-block {
+  background: rgba(13, 148, 136, 0.11);
+  box-shadow:
+    0 0 0 1.5px rgba(13, 148, 136, 0.88),
+    0 0 20px rgba(20, 184, 166, 0.22);
+}
+
+.pdf-target[data-kind="equation"] .pdf-block-badge {
+  background: #0d9488;
+  box-shadow: 0 3px 10px rgba(13, 148, 136, 0.34);
+}
+
+.pdf-target[data-kind="equation"] .pdf-corner {
+  border-color: #0d9488;
+}
+
+.code-line.is-sync-block-eq {
+  background: rgba(45, 212, 191, 0.15);
+  box-shadow: inset 3.5px 0 0 #0d9488;
+}
+
+.code-line.is-sync-block-eq.is-sync-block-start {
+  box-shadow:
+    inset 3.5px 0 0 #0d9488,
+    inset 0 1px 0 rgba(45, 212, 191, 0.55);
+}
+
+.code-line.is-sync-block-eq.is-sync-block-end {
+  box-shadow:
+    inset 3.5px 0 0 #0d9488,
+    inset 0 -1px 0 rgba(45, 212, 191, 0.55);
+}
+
 .pdf-eq {
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-style: italic;
-  font-size: 9.2px;
-  padding: 5px 0 2px;
+  font-size: 9.4px;
+  padding: 6px 6px 5px 18px;
   color: #0f172a;
+}
+
+.pdf-eq-num {
+  font-style: normal;
+  font-size: 8.2px;
+  color: #475569;
+  font-family: var(--font-sans);
 }
 
 /* Cross-Pane SVG SyncBeam Overlay */

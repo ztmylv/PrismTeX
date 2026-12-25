@@ -475,9 +475,21 @@ async function verifyTwoColumnAndBlockSyncTex() {
       '\\includegraphics[',
       '  width=0.5\\linewidth',
       ']{standalone.png}',
+      'Inline math $a^2 + b^2 = c^2$ stays prose.',
+      '\\begin{equation}',
+      '  E = mc^2',
+      '\\end{equation}',
+      '\\begin{align*}',
+      '  x &= 1 \\\\[4pt]',
+      '  y &= 2',
+      '\\end{align*}',
+      '\\[',
+      '  \\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}',
+      '\\]',
+      '$$ \\nabla \\cdot \\mathbf{E} = \\frac{\\rho}{\\varepsilon_0} $$',
     ].join('\n');
     const parsed = parseLatexBlocks(sample);
-    assert(parsed.length === 3, `Expected 3 structural blocks in parser edge test, got ${JSON.stringify(parsed)}`);
+    assert(parsed.length === 7, `Expected 7 structural blocks in parser edge test, got ${JSON.stringify(parsed)}`);
     assert(
       parsed[0].startLine === 8 && parsed[0].endLine === 13 && parsed[0].kind === 'figure' && parsed[0].envName === 'figure',
       `Nested subfigure block mismatch: ${JSON.stringify(parsed[0])}`
@@ -490,7 +502,23 @@ async function verifyTwoColumnAndBlockSyncTex() {
       parsed[2].startLine === 20 && parsed[2].endLine === 22 && parsed[2].kind === 'figure' && parsed[2].envName === 'includegraphics',
       `Multi-line standalone includegraphics mismatch: ${JSON.stringify(parsed[2])}`
     );
-    console.log('LaTeX structural block parser edge-case checks passed (3/3 blocks).');
+    assert(
+      parsed[3].startLine === 24 && parsed[3].endLine === 26 && parsed[3].kind === 'equation' && parsed[3].envName === 'equation',
+      `Equation env block mismatch: ${JSON.stringify(parsed[3])}`
+    );
+    assert(
+      parsed[4].startLine === 27 && parsed[4].endLine === 30 && parsed[4].kind === 'equation' && parsed[4].envName === 'align*',
+      `Align* env with \\\\[4pt] block mismatch: ${JSON.stringify(parsed[4])}`
+    );
+    assert(
+      parsed[5].startLine === 31 && parsed[5].endLine === 33 && parsed[5].kind === 'equation' && parsed[5].envName === '\\[...\\]',
+      `Bracket display math block mismatch: ${JSON.stringify(parsed[5])}`
+    );
+    assert(
+      parsed[6].startLine === 34 && parsed[6].endLine === 34 && parsed[6].kind === 'equation' && parsed[6].envName === '$$...$$',
+      `Single-line double-dollar math block mismatch: ${JSON.stringify(parsed[6])}`
+    );
+    console.log('LaTeX structural block parser edge-case checks passed (7/7 blocks, incl. equations).');
   }
 
   const twoColDir = path.join(tmpDir, 'twocol-synctex-test');
@@ -520,6 +548,7 @@ async function verifyTwoColumnAndBlockSyncTex() {
     '\\usepackage[margin=0.75in]{geometry}',
     '\\usepackage{graphicx}',
     '\\usepackage{booktabs}',
+    '\\usepackage{amsmath}',
     '\\title{PrismTeX Two-Column SyncTeX Benchmark Paper}',
     '\\author{Verification Suite}',
     '\\date{}',
@@ -600,7 +629,17 @@ async function verifyTwoColumnAndBlockSyncTex() {
     '',
     '\\section{Page Two Left Column}',
     'PAGE2-LEFT-1 First paragraph on page two beneath the spanning two-column floats in the left column.',
+    '\\begin{equation}',
+    '  n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2 + \\frac{\\Delta \\lambda}{\\lambda_0}',
+    '\\end{equation}',
     'PAGE2-LEFT-2 Second paragraph in page two left column providing clear two-column structure below floats.',
+    '\\begin{align}',
+    '  \\alpha(t) &= \\int_0^t e^{-\\gamma s}\\,ds \\\\[4pt]',
+    '  \\beta(t)  &= \\frac{1 - e^{-\\gamma t}}{\\gamma}',
+    '\\end{align}',
+    '\\[',
+    '  \\mathcal{L}(\\theta) = \\sum_{i=1}^{N} \\| y_i - f_\\theta(x_i) \\|_2^2',
+    '\\]',
     'PAGE2-LEFT-3 Third paragraph in page two left column adding vertical height to trigger column balance.',
     '\\newpage',
     '\\input{sections/subsec.tex}',
@@ -665,6 +704,19 @@ async function verifyTwoColumnAndBlockSyncTex() {
   const tabStarCapLine = findMainLine('\\caption{Full-width spanning booktabs');
   const tabStarMidruleLine = mainLines.findIndex((l, idx) => idx >= tabStarStart && l.includes('\\midrule')) + 1;
   const tabStarEnd = mainLines.findIndex((l, idx) => idx >= tabStarStart && l.includes('\\end{table*}')) + 1;
+
+  const eqStart = findMainLine('\\begin{equation}');
+  const eqBodyLine = findMainLine('n_1 \\sin\\theta_1');
+  const eqEnd = mainLines.findIndex((l, idx) => idx >= eqStart && l.includes('\\end{equation}')) + 1;
+
+  const alignStart = findMainLine('\\begin{align}');
+  const alignRow2Line = findMainLine('\\beta(t)');
+  const alignEnd = mainLines.findIndex((l, idx) => idx >= alignStart && l.includes('\\end{align}')) + 1;
+
+  const bracketMathStart = mainLines.findIndex((l) => l.trim() === '\\[') + 1;
+  assert(bracketMathStart > 0, 'Could not find standalone \\[ line');
+  const bracketMathBodyLine = findMainLine('\\mathcal{L}(\\theta)');
+  const bracketMathEnd = mainLines.findIndex((l, idx) => idx >= bracketMathStart && l.trim() === '\\]') + 1;
 
   // --- A. Left-column vs Right-column side-by-side affinity (including near-gutter clicks) ---
   const leftLine1 = findMainLine('LEFT-COL-P1');
@@ -777,6 +829,33 @@ async function verifyTwoColumnAndBlockSyncTex() {
   verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, tabStarMidruleLine), tabStarExpected, 'Fwd \\midrule (table*)');
   verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, tabStarCapLine), tabStarExpected, 'Fwd \\caption (table*)');
   verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, tabStarEnd), tabStarExpected, 'Fwd \\end{table*}');
+
+  // Equation / Align / Bracket display math unified blocks
+  const eqExpected = { startLine: eqStart, endLine: eqEnd, kind: 'equation', envName: 'equation', minHeight: 12, minWidth: 60 };
+  const eqFwdBegin = verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, eqStart), eqExpected, 'Fwd \\begin{equation}');
+  verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, eqBodyLine), eqExpected, 'Fwd equation body');
+  verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, eqEnd), eqExpected, 'Fwd \\end{equation}');
+
+  const alignExpected = { startLine: alignStart, endLine: alignEnd, kind: 'equation', envName: 'align', minHeight: 28, minWidth: 60 };
+  const alignFwdBegin = verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, alignStart), alignExpected, 'Fwd \\begin{align}');
+  verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, alignRow2Line), alignExpected, 'Fwd align row 2');
+  verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, alignEnd), alignExpected, 'Fwd \\end{align}');
+
+  const bracketExpected = { startLine: bracketMathStart, endLine: bracketMathEnd, kind: 'equation', envName: '\\[...\\]', minHeight: 14, minWidth: 60 };
+  const bracketFwd = verifyUnifiedBlockResult(core.forwardSyncQuery(twoColDir, mainTwoColTex, bracketMathBodyLine), bracketExpected, 'Fwd \\[...\\]');
+
+  for (const [label, rect, expected] of [
+    ['equation', eqFwdBegin, eqExpected],
+    ['align', alignFwdBegin, alignExpected],
+    ['\\[...\\]', bracketFwd, bracketExpected],
+  ]) {
+    const cx = rect.x + rect.width * 0.5;
+    const cy = rect.y + rect.height * 0.5;
+    const invCenter = core.inverseSyncQuery(twoColDir, rect.page, cx, cy);
+    verifyUnifiedBlockResult(invCenter, expected, `Inv ${label} center`);
+    assert(invCenter.line === expected.startLine && invCenter.endLine === expected.endLine, `Inv ${label} line span mismatch`);
+  }
+  console.log('Standalone equation / align / \\[...\\] unified block checks passed (forward + inverse).');
 
   console.log('Whole-block forward sync passed:', {
     figureRect: `${figFwdBegin.width.toFixed(1)}x${figFwdBegin.height.toFixed(1)}pt p${figFwdBegin.page}`,
